@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { getCurrentUser, hydrateCurrentUser, setCurrentUser, shouldRedirectToOnboarding, useCurrentUser } from '../lib/auth';
+import { getCurrentUser, hydrateCurrentUser, shouldRedirectToOnboarding, useAuthInitialized, useCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 
 export type ProtectedRouteProps = {
@@ -11,6 +11,7 @@ export type ProtectedRouteProps = {
 
 export default function ProtectedRoute({ children, allowedRoles = ['USER', 'TRAVEL_AGENT', 'ADMIN'] }: ProtectedRouteProps) {
   const location = useLocation();
+  const authInitialized = useAuthInitialized();
   const user = useCurrentUser() ?? getCurrentUser();
   const requiresAdmin = allowedRoles.length === 1 && allowedRoles[0] === 'ADMIN';
   const [adminCheck, setAdminCheck] = useState<'checking' | 'allowed' | 'denied'>(requiresAdmin ? 'checking' : 'allowed');
@@ -49,7 +50,7 @@ export default function ProtectedRoute({ children, allowedRoles = ['USER', 'TRAV
     setAdminCheck('checking');
     const verifyRole = async () => {
       if (!supabase) {
-        if (active) setAdminCheck(user.role === 'ADMIN' ? 'allowed' : 'denied');
+        if (active) setAdminCheck('denied');
         return;
       }
       const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -60,13 +61,16 @@ export default function ProtectedRoute({ children, allowedRoles = ['USER', 'TRAV
       const { data: profile, error } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
       const isAdmin = !error && profile?.role === 'ADMIN';
       if (active) {
-        if (isAdmin) setCurrentUser({ ...user, role: 'ADMIN' });
         setAdminCheck(isAdmin ? 'allowed' : 'denied');
       }
     };
     void verifyRole();
     return () => { active = false; };
   }, [requiresAdmin, user?.id]);
+
+  if (!authInitialized) {
+    return <div className="min-h-screen bg-[#0B1220] flex items-center justify-center text-sm text-slate-300">Checking your session…</div>;
+  }
 
   if (!user) {
     return <Navigate to="/auth" replace state={{ from: location.pathname }} />;

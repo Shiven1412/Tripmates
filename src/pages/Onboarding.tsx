@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { getCurrentUser, updateCurrentUserProfile } from '../lib/auth';
+import { updateCurrentUserProfile, useCurrentUser } from '../lib/auth';
 
 const STEPS = [
   { title: 'Basic Info', subtitle: 'Tell us about yourself' },
@@ -8,7 +8,7 @@ const STEPS = [
   { title: 'Travel Interests', subtitle: 'What do you love doing?' },
   { title: 'Budget', subtitle: 'Your comfort zone' },
   { title: 'Group Preference', subtitle: 'Who do you want to travel with?' },
-  { title: 'Verification', subtitle: 'Build trust in the community' },
+  { title: 'Trust & Safety', subtitle: 'Identity checks are separate from profile setup' },
 ];
 
 const INTERESTS = ['Trekking', 'Camping', 'Road Trips', 'Food Tours', 'Luxury Travel', 'Photography', 'Adventure Sports', 'Sightseeing', 'Scuba Diving', 'Yoga Retreats', 'Music Festivals', 'Nightlife'];
@@ -32,7 +32,7 @@ const defaultForm = {
 
 export default function Onboarding() {
   const navigate = useNavigate();
-  const currentUser = useMemo(() => getCurrentUser(), []);
+  const currentUser = useCurrentUser();
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(defaultForm);
   const [submitting, setSubmitting] = useState(false);
@@ -91,7 +91,6 @@ export default function Onboarding() {
         budget: form.budget || currentUser.budget,
         groupPreference: form.groupPreference || currentUser.groupPreference,
         onboardingComplete: true,
-        identityVerified: true,
       });
 
       if (!updated) {
@@ -228,24 +227,16 @@ export default function Onboarding() {
 
           {step === 5 && (
             <div className="space-y-4">
-              <div className="p-5 rounded-2xl border-2 border-dashed cursor-pointer hover:border-black transition-colors" style={{ borderColor: '#E5E7EB' }}>
-                <div className="text-center">
-                  <div className="text-3xl mb-2">🪪</div>
-                  <div className="font-semibold text-sm mb-1">Upload Aadhaar Card</div>
-                  <div className="text-xs" style={{ color: '#9CA3AF' }}>Your ID is encrypted and never shared</div>
-                </div>
+              <div className="rounded-2xl border border-slate-700 bg-slate-800/70 p-5">
+                <div className="mb-2 text-2xl">🛡️</div>
+                <h3 className="font-semibold text-slate-100">Profile setup does not verify identity</h3>
+                <p className="mt-2 text-sm text-slate-300">
+                  Verification requests are reviewed separately. Completing onboarding will never grant a verified badge.
+                </p>
               </div>
-              <div className="p-5 rounded-2xl border-2 border-dashed cursor-pointer hover:border-black transition-colors" style={{ borderColor: '#E5E7EB' }}>
-                <div className="text-center">
-                  <div className="text-3xl mb-2">🤳</div>
-                  <div className="font-semibold text-sm mb-1">Face Verification</div>
-                  <div className="text-xs" style={{ color: '#9CA3AF' }}>Quick selfie to confirm your identity</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-3 p-4 rounded-xl" style={{ background: '#F0FDF4' }}>
-                <span style={{ color: '#10B981' }}>🔒</span>
-                <p className="text-xs" style={{ color: '#065F46' }}>Your data is stored securely and used only for community trust verification. We never share personal documents with other users.</p>
-              </div>
+              <button type="button" className="btn-outline w-full justify-center py-3" onClick={() => navigate('/verification')}>
+                Review verification options
+              </button>
             </div>
           )}
 

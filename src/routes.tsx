@@ -27,7 +27,6 @@ import SeasonalTrips from './pages/SeasonalTrips';
 import AdminDashboard from './pages/AdminDashboard';
 import AIAssistant from './pages/AIAssistant';
 import Verification from './pages/Verification';
-import FloatingAIChat from './components/FloatingAIChat';
 
 function Root() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -44,7 +43,6 @@ function Root() {
         <Outlet />
       </div>
       <Footer />
-      <FloatingAIChat />
     </div>
   );
 }

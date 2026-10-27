@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { adminMetrics, creatorTrips, marketplaceItems } from '../lib/mockData';
 import { supabase } from '../lib/supabase';
-import { getCurrentUser, setCurrentUser } from '../lib/auth';
 
 type VerificationSubmission = {
   id: string;
@@ -69,21 +67,10 @@ export default function AdminDashboard() {
     if (error) {
       setVerificationError(error.message);
     } else {
-      if (status === 'APPROVED') {
-        const user = getCurrentUser();
-        if (user?.id === submission.user_id) setCurrentUser({ ...user, identityVerified: true });
-      }
       setVerificationQueue((current) => current.filter((item) => item.id !== submission.id));
     }
     setReviewingId('');
   };
-
-  const cards = [
-    { label: 'Users', value: adminMetrics.totalUsers.toLocaleString(), accent: '#3B82F6' },
-    { label: 'Active Trips', value: adminMetrics.activeTrips.toLocaleString(), accent: '#10B981' },
-    { label: 'Verification Queue', value: verificationLoading ? '…' : String(verificationQueue.length), accent: '#F59E0B' },
-    { label: 'Reports', value: adminMetrics.pendingReports.toString(), accent: '#EF4444' },
-  ];
 
   return (
     <div className="pt-16 pb-24 md:pb-8 min-h-screen bg-[#FAFAFA]">
@@ -91,15 +78,6 @@ export default function AdminDashboard() {
         <div className="mb-8">
           <p className="tag mb-2">Admin Dashboard</p>
           <h1 className="font-bold text-3xl">Operations and platform health</h1>
-        </div>
-
-        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-8">
-          {cards.map((card) => (
-            <div key={card.label} className="bg-white rounded-2xl p-5 border" style={{ borderColor: '#F3F4F6' }}>
-              <div className="text-xs font-medium mb-2" style={{ color: '#9CA3AF' }}>{card.label}</div>
-              <div className="font-bold text-3xl" style={{ color: card.accent }}>{card.value}</div>
-            </div>
-          ))}
         </div>
 
         <section className="mb-8 rounded-3xl border border-slate-200 bg-white p-5 md:p-6">
@@ -116,45 +94,9 @@ export default function AdminDashboard() {
           </article>)}</div> : <p className="rounded-2xl bg-slate-50 p-6 text-center text-sm text-slate-500">No identity submissions are waiting for review.</p>}
           <p className="mt-4 text-xs leading-relaxed text-slate-500">Only authenticated ADMIN accounts can see this queue or review the documents. Verify identity using your organization’s authorized process before approving; do not download or retain copies unnecessarily.</p>
         </section>
-
-        <div className="grid lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-3xl p-5 border" style={{ borderColor: '#F3F4F6' }}>
-            <h3 className="font-bold text-lg mb-4">Creator Trips</h3>
-            <div className="space-y-4">
-              {creatorTrips.map((trip) => (
-                <div key={trip.id} className="p-4 rounded-2xl" style={{ background: '#F9FAFB' }}>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="font-semibold">{trip.title}</div>
-                    <span className="tag text-[10px]">{trip.category}</span>
-                  </div>
-                  <div className="text-sm" style={{ color: '#6B7280' }}>by {trip.creator} · {trip.audience.toLocaleString()} audience</div>
-                  <div className="mt-3 flex justify-between text-sm">
-                    <span>Revenue</span>
-                    <span className="font-semibold">{trip.revenue}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="bg-white rounded-3xl p-5 border" style={{ borderColor: '#F3F4F6' }}>
-            <h3 className="font-bold text-lg mb-4">Marketplace</h3>
-            <div className="space-y-3">
-              {marketplaceItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between p-3 rounded-2xl" style={{ background: '#F9FAFB' }}>
-                  <div>
-                    <div className="font-medium">{item.name}</div>
-                    <div className="text-xs" style={{ color: '#9CA3AF' }}>{item.category}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-bold">₹{item.price.toLocaleString()}</div>
-                    <div className="text-xs" style={{ color: '#F59E0B' }}>⭐ {item.rating}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Abuse reports, organizer applications, audit history, and operational metrics are not yet connected to this admin view.
+        </p>
       </div>
     </div>
   );

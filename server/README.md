@@ -1,38 +1,15 @@
-# TripMates API
+# TripMates Prototype API
 
-## Overview
-This lightweight backend is included to provide production-ready API scaffolding for the TripMates frontend.
+This Express/Prisma service is a development prototype, not the production backend for the frontend. The frontend's authoritative auth and data path is Supabase.
 
-It exposes endpoints for:
-- trip listing and creation
-- draft/publish lifecycle
-- destination suggestions
-- weather lookups
-- AI trip planning
-- image upload
-- compatibility recommendations
+## Local development
 
-## Run locally
+Run `npm run dev:server` from the application root. The server listens on port 4000 by default. Local endpoints may use in-memory demo data when a database is not configured; do not treat that data as durable or production-safe.
 
-```bash
-npm run dev:server
-```
+The server reads `PORT`, `DATABASE_URL`, `GEMINI_API_KEY`, and `GEMINI_MODEL` from the server environment. Keep secrets server-side and never expose them through `VITE_` variables.
 
-The API listens on port 4000 by default.
+## Production behavior
 
-## Available endpoints
+When `NODE_ENV=production`, the service disables non-health `/api` endpoints and does not expose the local uploads directory. `/api/health` reports `disabled-for-production`; this is deliberate and does not mean the service is ready to serve production traffic.
 
-- `GET /api/health`
-- `GET /api/trips`
-- `POST /api/trips`
-- `GET /api/trips/:id`
-- `POST /api/trips/:id/publish`
-- `POST /api/trips/:id/draft`
-- `GET /api/destinations?q=...`
-- `GET /api/weather?city=...`
-- `GET /api/trips/:id/recommendations`
-- `POST /api/trips/:id/ai-plan`
-- `POST /api/upload`
-
-## Authentication and Prisma
-The app is built to work without a database when the local environment is not configured. If `DATABASE_URL` is set, the server will use Prisma as the persistence layer as a first-class production option.
+Do not deploy or enable the prototype endpoints until they have real user authentication and authorization, durable persistence, upload security, request limits, and integration tests. The browser's `VITE_API_URL` configuration does not make the API production-ready.

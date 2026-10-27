@@ -14,6 +14,7 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
+const isProduction = process.env.NODE_ENV === 'production';
 const prisma = new PrismaClient({
   log: ['error'],
 });
@@ -240,19 +241,37 @@ const loadTrips = async () => {
 
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '5mb' }));
-app.use('/uploads', express.static(uploadDirectory));
+if (!isProduction) app.use('/uploads', express.static(uploadDirectory));
 
-app.get('/api/health', (_req, res) => {
-  res.json({
-    ok: true,
-    status: 'healthy',
+app.get('/api/health', async (_req, res) => {
+  let database = 'unconfigured';
+  if (dbConfigured) {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      database = 'healthy';
+    } catch (error) {
+      console.error('API health check could not reach the database.', error);
+      database = 'unavailable';
+    }
+  }
+
+  const ready = database === 'healthy' && !isProduction;
+  return res.status(ready ? 200 : 503).json({
+    ok: ready,
+    status: isProduction ? 'disabled-for-production' : ready ? 'healthy' : 'unavailable',
     service: 'tripmates-api',
     environment: process.env.NODE_ENV || 'development',
-    database: dbConfigured ? 'configured' : 'mock-fallback',
-    ai: process.env.GEMINI_API_KEY ? 'configured' : 'not-configured',
+    database,
+    tripApi: isProduction ? 'disabled' : 'development-only',
     timestamp: new Date().toISOString(),
   });
 });
+
+if (isProduction) {
+  app.use('/api', (_req, res) => res.status(503).json({
+    message: 'The TripMates API is not enabled for production. Use the reviewed Supabase data paths.',
+  }));
+}
 
 app.get('/api/trips', async (_req, res) => {
   const trips = await loadTrips();

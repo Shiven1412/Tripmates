@@ -6,6 +6,7 @@ export type AppTrip = {
   title: string;
   destination: string;
   description?: string | null;
+  rules?: string | null;
   category: string;
   startDate?: string | null;
   endDate?: string | null;
@@ -94,14 +95,14 @@ export async function fetchTripMembershipStatuses(): Promise<Record<string, 'APP
 }
 
 export async function fetchTripsCreatedBy(userId: string): Promise<PublicTrip[]> {
-  if (!supabase) return [];
+  if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase.from('trips')
     .select('*, trip_members(status)')
     .eq('created_by', userId)
     .order('created_at', { ascending: false });
   if (error) {
     console.error('Failed to fetch profile trips', error);
-    return [];
+    throw error;
   }
   return (data ?? []).map((trip) => {
     const memberships = (trip.trip_members ?? []) as Array<{ status: string }>;
@@ -796,8 +797,11 @@ export async function fetchMyTrips(): Promise<UserTripGroup[]> {
 }
 
 export async function createTrip(draft: {
+  tripId?: string;
+  status?: 'DRAFT' | 'OPEN';
   title: string;
   shortDescription: string;
+  rules?: string;
   destination?: string;
   city?: string;
   country?: string;
@@ -830,14 +834,15 @@ export async function createTrip(draft: {
 
   const destination = draft.destination || [draft.city, draft.state, draft.country].filter(Boolean).join(', ');
   const payload = {
-    title: draft.title,
-    destination: destination || 'TripMates destination',
+    title: draft.title.trim(),
+    destination: destination?.trim() ?? '',
     description: draft.shortDescription,
+    rules: draft.rules ?? null,
     category: draft.tripType === 'Travel Date' ? 'TRAVEL_DATE' : 'TRIP',
     trip_type: draft.tripType || null,
     start_date: draft.startDate || null,
     end_date: draft.endDate || null,
-    status: 'OPEN',
+    status: draft.status ?? 'OPEN',
     visibility: draft.visibility === 'Private' || draft.visibility === 'Invite Only' ? 'PRIVATE' : 'PUBLIC',
     max_members: draft.maxMembers || 8,
     cover_image: draft.coverImage || null,
@@ -854,23 +859,12 @@ export async function createTrip(draft: {
     created_by: authData.user.id,
   };
 
-  const { data, error } = await supabase.from('trips').insert(payload).select().single();
+  const { data, error } = draft.tripId
+    ? await supabase.from('trips').update(payload).eq('id', draft.tripId).eq('created_by', authData.user.id).select().single()
+    : await supabase.from('trips').insert(payload).select().single();
 
   if (error) {
     return { trip: null, error };
-  }
-
-  const { error: memberError } = await supabase
-    .from('trip_members')
-    .insert({
-      trip_id: data.id,
-      user_id: authData.user.id,
-      role: 'OWNER',
-      status: 'APPROVED',
-    });
-
-  if (memberError) {
-    console.error('Trip created but owner membership failed', memberError);
   }
 
   return { trip: data, error: null };

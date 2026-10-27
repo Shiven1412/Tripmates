@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { normalizeRole, profileIdentityVerified, profileOnboardingComplete, type AppRole } from './authPolicy';
 import { supabase } from './supabase';
 
-export type AppRole = 'USER' | 'TRAVEL_AGENT' | 'ADMIN';
+export type { AppRole } from './authPolicy';
 
 export type AppUser = {
   id: string;
@@ -24,171 +26,166 @@ export type AppUser = {
   identityVerified?: boolean;
 };
 
-const AUTH_STORAGE_KEY = 'tripmates-auth-user';
-const AUTH_SESSION_KEY = 'tripmates-auth-user-session';
 const AUTH_CHANGE_EVENT = 'tripmates-auth-change';
+let currentUser: AppUser | null = null;
+let authInitialized = !supabase;
+let authListenerStarted = false;
+let authRequestVersion = 0;
 
 function notifyAuthChange() {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(AUTH_CHANGE_EVENT));
 }
 
-function readStoredUser(key: string): AppUser | null {
-  if (typeof window === 'undefined') return null;
-
-  const raw = window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key);
-  if (!raw) return null;
-
-  try {
-    const parsed = JSON.parse(raw) as Partial<AppUser>;
-    return normalizeAppUser(parsed);
-  } catch {
-    return null;
-  }
+function clearCurrentUser() {
+  currentUser = null;
+  notifyAuthChange();
 }
 
-function writeStoredUser(user: AppUser) {
-  if (typeof window === 'undefined') return;
+function normalizeProfile(
+  authUser: SupabaseUser,
+  profile?: Record<string, unknown> | null,
+): AppUser {
+  const metadata = authUser.user_metadata ?? {};
+  const email = authUser.email ?? '';
+  const fullName = typeof profile?.full_name === 'string' && profile.full_name.trim()
+    ? profile.full_name.trim()
+    : typeof metadata.full_name === 'string' && metadata.full_name.trim()
+      ? metadata.full_name.trim()
+      : email.split('@')[0] || 'TripMate';
 
-  const serialized = JSON.stringify(user);
-  window.localStorage.setItem(AUTH_STORAGE_KEY, serialized);
-  window.sessionStorage.setItem(AUTH_SESSION_KEY, serialized);
-}
-
-function clearStoredUser() {
-  if (typeof window === 'undefined') return;
-
-  window.localStorage.removeItem(AUTH_STORAGE_KEY);
-  window.sessionStorage.removeItem(AUTH_SESSION_KEY);
-}
-
-function normalizeAppUser(input: Partial<AppUser> & { id?: string; email?: string; fullName?: string; role?: AppRole; onboardingComplete?: boolean; avatar?: string; age?: number; city?: string; travelPersonality?: string; bio?: string; lifestyle?: Record<string, string>; interests?: string[]; budget?: string; groupPreference?: string; identityVerified?: boolean }): AppUser | null {
-  if (!input?.id || !input?.email) return null;
-
-  const lifestyle = input.lifestyle && Object.keys(input.lifestyle).length > 0 ? input.lifestyle : {
-    smoking: 'Non-smoker',
-    drinking: 'Social only',
-    sleep: 'Flexible',
-    food: 'Non-veg',
-  };
+  const lifestyle = profile?.lifestyle && typeof profile.lifestyle === 'object' && !Array.isArray(profile.lifestyle)
+    ? profile.lifestyle as Record<string, string>
+    : {};
 
   return {
-    id: input.id,
-    fullName: input.fullName || input.email.split('@')[0] || 'TripMate',
-    email: input.email,
-    role: input.role || 'USER',
-    onboardingComplete: Boolean(input.onboardingComplete),
-    avatar: input.avatar,
-    age: Number.isFinite(input.age) ? Number(input.age) : 25,
-    city: input.city || 'Mumbai, India',
-    travelPersonality: input.travelPersonality || 'Explorer',
-    bio: input.bio || 'Passionate explorer who believes the best trips happen when you travel with the right people.',
+    id: authUser.id,
+    fullName,
+    email,
+    role: normalizeRole(profile?.role),
+    onboardingComplete: profileOnboardingComplete(profile),
+    avatar: typeof profile?.avatar_url === 'string' ? profile.avatar_url : undefined,
+    age: typeof profile?.age === 'number' ? profile.age : undefined,
+    city: typeof profile?.city === 'string' ? profile.city : undefined,
+    travelPersonality: typeof profile?.travel_personality === 'string' ? profile.travel_personality : undefined,
+    bio: typeof profile?.bio === 'string' ? profile.bio : undefined,
     lifestyle,
-    interests: Array.isArray(input.interests) && input.interests.length > 0 ? input.interests : ['Trekking', 'Photography', 'Camping'],
-    budget: input.budget || 'moderate',
-    groupPreference: input.groupPreference || 'mixed',
-    upiId: input.upiId,
-    upiVerified: Boolean(input.upiVerified),
-    profileVisibility: input.profileVisibility || 'PUBLIC',
-    identityVerified: Boolean(input.identityVerified),
+    interests: Array.isArray(profile?.interests) ? profile.interests.filter((item): item is string => typeof item === 'string') : [],
+    budget: typeof profile?.budget === 'string' ? profile.budget : undefined,
+    groupPreference: typeof profile?.group_preference === 'string' ? profile.group_preference : undefined,
+    upiId: typeof profile?.upi_id === 'string' ? profile.upi_id : undefined,
+    upiVerified: profile?.upi_verified === true,
+    profileVisibility: profile?.profile_visibility === 'PRIVATE' || profile?.profile_visibility === 'FRIENDS_ONLY'
+      ? profile.profile_visibility
+      : 'PUBLIC',
+    identityVerified: profileIdentityVerified(profile),
   };
+}
+
+async function loadAuthenticatedUser(authUser: SupabaseUser): Promise<AppUser> {
+  if (!supabase) throw new Error('Supabase authentication is not configured.');
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified')
+    .eq('id', authUser.id)
+    .maybeSingle();
+
+  if (error) throw error;
+  return normalizeProfile(authUser, data);
+}
+
+function initializeAuthListener() {
+  if (authListenerStarted) return;
+  authListenerStarted = true;
+
+  if (!supabase) {
+    authInitialized = true;
+    clearCurrentUser();
+    return;
+  }
+
+  const syncUser = async (authUser: SupabaseUser | null) => {
+    const requestVersion = ++authRequestVersion;
+    if (!authUser) {
+      clearCurrentUser();
+      authInitialized = true;
+      notifyAuthChange();
+      return;
+    }
+
+    const requestId = authUser.id;
+    if (currentUser?.id !== requestId) clearCurrentUser();
+    try {
+      const user = await loadAuthenticatedUser(authUser);
+      if (requestVersion !== authRequestVersion) return;
+      currentUser = user;
+    } catch (error) {
+      if (requestVersion !== authRequestVersion) return;
+      console.error('Could not load the signed-in profile.', error instanceof Error ? error.message : 'Unknown error');
+      currentUser = normalizeProfile(authUser);
+    }
+    authInitialized = true;
+    notifyAuthChange();
+  };
+
+  const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    window.setTimeout(() => {
+      void syncUser(session?.user ?? null);
+    }, 0);
+  });
+
+  void supabase.auth.getUser().then(({ data, error }) => {
+    if (error) throw error;
+    return syncUser(data.user);
+  }).catch((error: unknown) => {
+    console.error('Could not validate the current authentication session.', error instanceof Error ? error.message : 'Unknown error');
+    authInitialized = true;
+    clearCurrentUser();
+  });
+
+  window.addEventListener('beforeunload', () => subscription.unsubscribe(), { once: true });
 }
 
 export function getCurrentUser(): AppUser | null {
-  const localUser = readStoredUser(AUTH_STORAGE_KEY);
-  if (localUser) return localUser;
-  return readStoredUser(AUTH_SESSION_KEY);
+  return currentUser;
 }
 
 export function isAuthenticated() {
-  return Boolean(getCurrentUser());
+  return Boolean(currentUser && supabase);
 }
 
 export function shouldRedirectToOnboarding(user: AppUser | null) {
   return Boolean(user && !user.onboardingComplete);
 }
 
-export function setCurrentUser(user: AppUser) {
-  if (typeof window === 'undefined') return;
-  writeStoredUser(user);
+function setCurrentUser(user: AppUser | null) {
+  currentUser = user;
   notifyAuthChange();
 }
 
 export async function hydrateCurrentUser(user: AppUser): Promise<AppUser> {
-  if (!supabase) return user;
-  const { data, error } = await supabase.from('profiles')
-    .select('full_name, avatar_url, role, identity_verified, onboarding_complete')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  if (error || !data) return user;
-
-  const hydrated = normalizeAppUser({
-    ...user,
-    fullName: data.full_name || user.fullName,
-    avatar: data.avatar_url || user.avatar,
-    role: (data.role as AppRole) || user.role,
-    identityVerified: Boolean(data.identity_verified),
-    onboardingComplete: Boolean(data.onboarding_complete ?? user.onboardingComplete),
-  });
-
-  if (hydrated) setCurrentUser(hydrated);
-  return hydrated ?? user;
-}
-
-async function hydrateUserFromProfile(user: AppUser): Promise<AppUser> {
-  return hydrateCurrentUser(user);
-}
-
-export function logout() {
-  if (typeof window === 'undefined') return;
-  clearStoredUser();
-  notifyAuthChange();
-
-  if (supabase) {
-    void supabase.auth.signOut();
+  if (!supabase) throw new Error('Supabase authentication is not configured.');
+  const { data, error } = await supabase.auth.getUser();
+  if (error) throw error;
+  if (!data.user || data.user.id !== user.id) {
+    clearCurrentUser();
+    throw new Error('Your session has expired. Sign in again.');
   }
+
+  const hydrated = await loadAuthenticatedUser(data.user);
+  setCurrentUser(hydrated);
+  return hydrated;
 }
 
-export const DEV_SEED_EMAIL = 'seed@tripmates.app';
-export const DEV_SEED_PASSWORD = 'Password123!';
+export async function logout() {
+  if (!supabase) {
+    clearCurrentUser();
+    return;
+  }
 
-export function getDevSeedUser(overrides: Partial<AppUser> = {}): AppUser {
-  return normalizeAppUser({
-    id: 'seed-user-1',
-    fullName: 'Aarav Nair',
-    email: DEV_SEED_EMAIL,
-    role: 'USER',
-    onboardingComplete: true,
-    avatar: 'https://images.unsplash.com/photo-1599828586134-fbaff96c63d5?w=200&h=200&fit=crop&auto=format',
-    age: 28,
-    city: 'Mumbai, India',
-    travelPersonality: 'Explorer',
-    bio: 'Passionate explorer who believes the best trips happen when you travel with the right people.',
-    lifestyle: {
-      smoking: 'Non-smoker',
-      drinking: 'Social only',
-      sleep: 'Flexible',
-      food: 'Non-veg',
-    },
-    interests: ['Trekking', 'Photography', 'Camping', 'Road Trips', 'Local Food'],
-    budget: 'moderate',
-    groupPreference: 'mixed',
-    ...overrides,
-  }) as AppUser;
-}
-
-export function isDevSeedCredentials(email: string, password: string) {
-  return email.trim().toLowerCase() === DEV_SEED_EMAIL.toLowerCase() && password === DEV_SEED_PASSWORD;
-}
-
-export function createDemoUser(overrides: Partial<AppUser> = {}): AppUser {
-  return getDevSeedUser({
-    id: 'demo-user-1',
-    fullName: 'Arjun Sharma',
-    email: 'arjun@tripmates.app',
-    ...overrides,
-  });
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+  clearCurrentUser();
 }
 
 export function useCurrentUser() {
@@ -196,126 +193,64 @@ export function useCurrentUser() {
 
   useEffect(() => {
     const syncUser = () => setUser(getCurrentUser());
+    window.addEventListener(AUTH_CHANGE_EVENT, syncUser);
+    initializeAuthListener();
     syncUser();
-
-    const handleAuthChange = () => syncUser();
-    const handleStorageChange = (event: StorageEvent) => {
-      if (event.key === AUTH_STORAGE_KEY || event.key === AUTH_SESSION_KEY || event.key === null) {
-        syncUser();
-      }
-    };
-
-    window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
-    window.addEventListener('storage', handleStorageChange);
-
-    if (!supabase) {
-      return () => {
-        window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
-        window.removeEventListener('storage', handleStorageChange);
-      };
-    }
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        const previousUser = getCurrentUser();
-        const nextUser = normalizeAppUser({
-          id: session.user.id,
-          email: session.user.email || '',
-          fullName: session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'TripMate',
-          role: (session.user.user_metadata?.role as AppRole) || 'USER',
-          onboardingComplete: Boolean(session.user.user_metadata?.onboarding_complete),
-          avatar: previousUser?.id === session.user.id ? previousUser.avatar : session.user.user_metadata?.avatar_url,
-          identityVerified: Boolean(session.user.user_metadata?.identity_verified),
-        });
-
-        if (nextUser) {
-          setCurrentUser(nextUser);
-          window.setTimeout(() => { void hydrateUserFromProfile(nextUser); }, 0);
-        }
-      } else {
-        clearStoredUser();
-        notifyAuthChange();
-      }
-
-      syncUser();
-    });
-
-    return () => {
-      window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange);
-      window.removeEventListener('storage', handleStorageChange);
-      subscription.unsubscribe();
-    };
+    return () => window.removeEventListener(AUTH_CHANGE_EVENT, syncUser);
   }, []);
 
   return user;
 }
 
+export function useAuthInitialized() {
+  const [initialized, setInitialized] = useState(authInitialized);
+
+  useEffect(() => {
+    const syncStatus = () => setInitialized(authInitialized);
+    window.addEventListener(AUTH_CHANGE_EVENT, syncStatus);
+    initializeAuthListener();
+    syncStatus();
+    return () => window.removeEventListener(AUTH_CHANGE_EVENT, syncStatus);
+  }, []);
+
+  return initialized;
+}
+
 export async function updateCurrentUserProfile(profile: Partial<AppUser>) {
-  const current = getCurrentUser() ?? getDevSeedUser();
-  const next = normalizeAppUser({
-    ...current,
-    ...profile,
-    email: profile.email || current.email,
-    role: profile.role || current.role,
-    onboardingComplete: profile.onboardingComplete ?? true,
-  });
+  if (!supabase) throw new Error('Supabase authentication is not configured.');
 
-  if (!next) {
-    return null;
-  }
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error('Sign in before updating your profile.');
 
-  setCurrentUser(next);
+  const current = currentUser?.id === authData.user.id ? currentUser : normalizeProfile(authData.user);
+  const payload = {
+    full_name: profile.fullName?.trim() || current.fullName,
+    age: profile.age ?? current.age ?? null,
+    avatar_url: profile.avatar ?? current.avatar ?? null,
+    city: profile.city?.trim() ?? current.city ?? null,
+    bio: profile.bio?.trim() ?? current.bio ?? null,
+    travel_personality: profile.travelPersonality?.trim() ?? current.travelPersonality ?? null,
+    interests: profile.interests ?? current.interests ?? [],
+    budget: profile.budget ?? current.budget ?? null,
+    group_preference: profile.groupPreference ?? current.groupPreference ?? null,
+    lifestyle: profile.lifestyle ?? current.lifestyle ?? {},
+    profile_visibility: profile.profileVisibility ?? current.profileVisibility ?? 'PUBLIC',
+    onboarding_complete: profile.onboardingComplete ?? current.onboardingComplete,
+    updated_at: new Date().toISOString(),
+  };
 
-  if (supabase) {
-    try {
-      await supabase.auth.updateUser({
-        data: {
-          full_name: next.fullName,
-          avatar_url: next.avatar || null,
-          city: next.city || null,
-          bio: next.bio || null,
-          travel_personality: next.travelPersonality || null,
-          interests: next.interests || [],
-          budget: next.budget || null,
-          group_preference: next.groupPreference || null,
-          lifestyle: next.lifestyle || {},
-          upi_id: next.upiId || null,
-          upi_verified: Boolean(next.upiVerified),
-          profile_visibility: next.profileVisibility || 'PUBLIC',
-          identity_verified: Boolean(next.identityVerified),
-          onboarding_complete: true,
-        },
-      });
+  const { data, error } = await supabase
+    .from('profiles')
+    .upsert({ id: authData.user.id, email: authData.user.email ?? '', ...payload }, { onConflict: 'id' })
+    .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified')
+    .single();
 
-      await supabase
-        .from('profiles')
-        .upsert(
-          {
-            id: next.id,
-            full_name: next.fullName,
-            email: next.email,
-            onboarding_complete: true,
-            avatar_url: next.avatar || null,
-            city: next.city || null,
-            bio: next.bio || null,
-            travel_personality: next.travelPersonality || null,
-            interests: next.interests || [],
-            budget: next.budget || null,
-            group_preference: next.groupPreference || null,
-            lifestyle: next.lifestyle || {},
-            upi_id: next.upiId || null,
-            upi_verified: Boolean(next.upiVerified),
-            profile_visibility: next.profileVisibility || 'PUBLIC',
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'id' },
-        );
-    } catch (error) {
-      console.error('Profile update failed', error);
-    }
-  }
+  if (error) throw error;
 
-  return next;
+  const updated = normalizeProfile(authData.user, data);
+  setCurrentUser(updated);
+  return updated;
 }
 
 export async function signUpWithEmail({
@@ -328,45 +263,30 @@ export async function signUpWithEmail({
   password: string;
 }) {
   if (!email.trim() || !password.trim()) {
-    return { user: null, error: new Error('Email and password are required.') };
+    return { user: null, error: new Error('Email and password are required.'), needsEmailConfirmation: false };
   }
-
   if (!supabase) {
-    const fallbackUser = createDemoUser({ fullName: fullName || 'TripMate', email });
-    setCurrentUser(fallbackUser);
-    return { user: fallbackUser, error: null };
+    return { user: null, error: new Error('Authentication is unavailable because Supabase is not configured.'), needsEmailConfirmation: false };
   }
 
   const { data, error } = await supabase.auth.signUp({
-    email,
+    email: email.trim(),
     password,
     options: {
-      data: {
-        full_name: fullName || email.split('@')[0],
-        role: 'USER',
-        onboarding_complete: false,
-      },
+      data: { full_name: fullName.trim() || email.split('@')[0] },
     },
   });
 
-  if (error) {
-    return { user: null, error };
+  if (error) return { user: null, error, needsEmailConfirmation: false };
+  if (!data.user) return { user: null, error: new Error('Account creation did not return an authenticated user.'), needsEmailConfirmation: false };
+
+  if (!data.session) {
+    return { user: null, error: null, needsEmailConfirmation: true };
   }
 
-  const nextUser = normalizeAppUser({
-    id: data.user?.id || 'pending-user',
-    email: data.user?.email || email,
-    fullName: fullName || data.user?.email?.split('@')[0] || 'TripMate',
-    role: 'USER',
-    onboardingComplete: false,
-  });
-
-  if (nextUser) {
-    setCurrentUser(nextUser);
-  }
-
-  const hydratedUser = nextUser ? await hydrateUserFromProfile(nextUser) : null;
-  return { user: hydratedUser, error: null };
+  const user = await loadAuthenticatedUser(data.user);
+  setCurrentUser(user);
+  return { user, error: null, needsEmailConfirmation: false };
 }
 
 export async function signInWithEmail({
@@ -379,38 +299,15 @@ export async function signInWithEmail({
   if (!email.trim() || !password.trim()) {
     return { user: null, error: new Error('Email and password are required.') };
   }
-
-  if (isDevSeedCredentials(email, password)) {
-    const seedUser = getDevSeedUser();
-    setCurrentUser(seedUser);
-    return { user: seedUser, error: null };
-  }
-
   if (!supabase) {
-    const fallbackUser = createDemoUser({ email });
-    setCurrentUser(fallbackUser);
-    return { user: fallbackUser, error: null };
+    return { user: null, error: new Error('Authentication is unavailable because Supabase is not configured.') };
   }
 
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) return { user: null, error };
+  if (!data.user) return { user: null, error: new Error('Sign-in did not return an authenticated user.') };
 
-  if (error) {
-    return { user: null, error };
-  }
-
-  const nextUser = normalizeAppUser({
-    id: data.user?.id || 'pending-user',
-    email: data.user?.email || email,
-    fullName: data.user?.user_metadata?.full_name || data.user?.email?.split('@')[0] || 'TripMate',
-    role: (data.user?.user_metadata?.role as AppRole) || 'USER',
-    onboardingComplete: Boolean(data.user?.user_metadata?.onboarding_complete),
-    avatar: data.user?.user_metadata?.avatar_url,
-  });
-
-  if (nextUser) {
-    setCurrentUser(nextUser);
-  }
-
-  const hydratedUser = nextUser ? await hydrateUserFromProfile(nextUser) : null;
-  return { user: hydratedUser, error: null };
+  const user = await loadAuthenticatedUser(data.user);
+  setCurrentUser(user);
+  return { user, error: null };
 }

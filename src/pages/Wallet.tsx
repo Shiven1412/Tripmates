@@ -16,8 +16,14 @@ export default function Wallet() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setRows(await fetchExpenseWallet());
-    setLoading(false);
+    setError('');
+    try {
+      setRows(await fetchExpenseWallet());
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load trip expenses.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -51,7 +57,7 @@ export default function Wallet() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3"><div><p className="tag mb-2">Across your joined trips</p><h1 className="text-3xl font-bold">Expense Splitter</h1><p className="mt-2 text-sm text-slate-600">Trip members report when they have paid. The expense payer or trip owner confirms settlement.</p></div><button className="btn-outline px-4 py-2 text-sm" onClick={() => navigate('/profile')}>{currentUser?.upiId ? `Your UPI: ${currentUser.upiId}` : 'Add your UPI ID'}</button></div>
       {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">{[{ label: 'Group expenses', value: totals.spent }, { label: 'You owe', value: totals.owe }, { label: 'Owed to you', value: totals.owed }].map((item) => <div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-4"><span className="text-xs text-slate-500">{item.label}</span><strong className="mt-1 block text-xl">{money(item.value)}</strong></div>)}</div>
-      {loading ? <div className="rounded-2xl border bg-white p-8 text-center text-sm text-slate-500">Loading your trip expenses…</div> : !rows.length ? <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center"><div className="mb-3 text-4xl">🧾</div><h2 className="text-xl font-bold">No trip expenses yet</h2><p className="mt-2 text-sm text-slate-500">Expenses added in a group's Expenses tab will appear here for everyone in that trip.</p><button className="btn-primary mt-5 px-4 py-2.5 text-sm" onClick={() => navigate('/trips')}>Open your trip groups</button></div> : <div className="space-y-6">{rows.map(({ tripId, tripTitle, tripOwnerId, expense }) => {
+      {loading ? <div className="rounded-2xl border bg-white p-8 text-center text-sm text-slate-500">Loading your trip expenses…</div> : error && !rows.length ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center text-sm text-rose-800">Trip expenses could not be loaded.</div> : !rows.length ? <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center"><div className="mb-3 text-4xl">🧾</div><h2 className="text-xl font-bold">No trip expenses yet</h2><p className="mt-2 text-sm text-slate-500">Expenses added in a group's Expenses tab will appear here for everyone in that trip.</p><button className="btn-primary mt-5 px-4 py-2.5 text-sm" onClick={() => navigate('/trips')}>Open your trip groups</button></div> : <div className="space-y-6">{rows.map(({ tripId, tripTitle, tripOwnerId, expense }) => {
         const canConfirm = expense.paid_by === currentUser?.id || tripOwnerId === currentUser?.id;
         const myShare = expense.shares.find((share) => share.user_id === currentUser?.id);
         return <article key={`${tripId}-${expense.id}`} className="rounded-3xl border border-slate-200 bg-white p-5"><div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{tripTitle}</p><h2 className="mt-1 text-lg font-bold">{expense.title}</h2><p className="text-sm text-slate-500">{expense.category} · Paid by {expense.payer_name}</p>{expense.payer_upi_id && <p className="mt-1 text-xs text-slate-600">Payee UPI: <strong>{expense.payer_upi_id}</strong></p>}</div><strong className="text-lg">{money(Number(expense.amount))}</strong></div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getCurrentUser, updateCurrentUserProfile, useCurrentUser } from '../lib/auth';
-import { fetchTripsCreatedBy, getCurrentProfile } from '../lib/supabaseData';
+import { fetchTripsCreatedBy, getCurrentProfile, type PublicTrip } from '../lib/supabaseData';
 import { uploadImage } from '../lib/media';
 import { supabase } from '../lib/supabase';
 
@@ -67,9 +67,16 @@ export default function Profile() {
         setName(user.fullName);
         setForm(profileFormFrom(user));
       }
-      const [profile, trips] = await Promise.all([getCurrentProfile(), fetchTripsCreatedBy(user.id)]);
+      let trips: PublicTrip[];
+      try {
+        trips = await fetchTripsCreatedBy(user.id);
+      } catch (loadError) {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Could not load your trips.');
+        return;
+      }
       if (!active) return;
       setTripCount(trips.length);
+      const profile = await getCurrentProfile();
       if (supabase) {
         const { data: authData } = await supabase.auth.getUser();
         if (authData.user) {

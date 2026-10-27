@@ -11,35 +11,21 @@ type NavProps = {
 const primaryNavItems = [
   { label: 'Discover', to: '/discover', icon: '🔍' },
   { label: 'TripMates', to: '/tripmates', icon: '👥' },
-  // { label: 'Messages', to: '/messages', icon: '✉️' },
   { label: 'Trips', to: '/trips', icon: '✈️' },
-  // { label: 'Join requests', to: '/trip-requests', icon: '📨' },
+  { label: 'Messages', to: '/messages', icon: '✉️' },
+  { label: 'Join requests', to: '/trip-requests', icon: '📨' },
   { label: 'Community', to: '/community', icon: '💬' },
-  { label: 'Wallet', to: '/wallet', icon: '💰' },
   { label: 'Safety', to: '/safety', icon: '🛡️' },
   { label: 'Profile', to: '/profile', icon: '👤' },
 ];
 
-const desktopPrimaryNavItems = primaryNavItems.filter((item) => !['Wallet', 'Safety'].includes(item.label));
+const desktopPrimaryNavItems = primaryNavItems.filter((item) => !['Join requests', 'Community', 'Safety'].includes(item.label));
 const sidebarItems = [
   { label: 'Safety', to: '/safety', icon: '🛡️' },
-  { label: 'Wallet', to: '/wallet', icon: '💰' },
-  { label: 'Seasonal', to: '/seasonal-trips', icon: '🌤️' },
   { label: 'Get Verified', to: '/verification', icon: '✅' },
 ];
 
 const serviceNavItems = [
-  { label: 'Hotels', to: '/hotel-booking', icon: '🏨' },
-  { label: 'Cabs', to: '/cab-rental', icon: '🚕' },
-  { label: 'Scooty', to: '/scooty-rental', icon: '🛵' },
-  { label: 'Provider rankings', to: '/hotel-booking', icon: '🏆' },
-  { label: 'Trip chemistry', to: '/people', icon: '🧪' },
-  { label: 'Trust score & personality', to: '/profile', icon: '🛡️' },
-  { label: 'Expense splitting', to: '/wallet', icon: '🧾' },
-  { label: 'Settlements & UPI', to: '/wallet', icon: '💸' },
-  { label: 'Map', to: '/map', icon: '🗺️' },
-  { label: 'Seasonal', to: '/seasonal-trips', icon: '🌤️' },
-  { label: 'AI Assistant', to: '/ai-assistant', icon: '✨' },
   { label: 'Get Verified', to: '/verification', icon: '✅' },
 ];
 
@@ -89,9 +75,14 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
     };
   }, []);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/');
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate('/');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Sign out failed. Please try again.';
+      window.alert(message);
+    }
   };
 
   const handleNavClick = () => {

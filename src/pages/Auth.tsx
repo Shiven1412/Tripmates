@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { hydrateCurrentUser, signInWithEmail, signUpWithEmail, useCurrentUser } from '../lib/auth';
+import { signInWithEmail, signUpWithEmail, useCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 
 const CAROUSEL_IMAGES = [
@@ -22,14 +22,7 @@ export default function Auth() {
 
   useEffect(() => {
     if (!currentUser) return;
-
-    const syncDestination = async () => {
-      const hydratedUser = await hydrateCurrentUser(currentUser);
-      const destination = hydratedUser.onboardingComplete ? '/dashboard' : '/onboarding';
-      navigate(destination, { replace: true });
-    };
-
-    void syncDestination();
+    navigate(currentUser.onboardingComplete ? '/dashboard' : '/onboarding', { replace: true });
   }, [currentUser, navigate]);
 
   const handleGoogleSignIn = async () => {
@@ -58,12 +51,25 @@ export default function Auth() {
       : await signInWithEmail({ email, password });
 
     if (result.error) {
-      window.alert(result.error.message || 'Authentication failed.');
+      setAuthError(result.error.message || 'Authentication failed.');
       return;
     }
 
     if (mode === 'signup') {
+      if ('needsEmailConfirmation' in result && result.needsEmailConfirmation) {
+        setAuthError('Check your email to confirm your account, then sign in.');
+        return;
+      }
+      if (!result.user) {
+        setAuthError('Account creation did not start an authenticated session.');
+        return;
+      }
       window.location.replace('/onboarding');
+      return;
+    }
+
+    if (!result.user) {
+      setAuthError('Sign-in did not establish an authenticated session.');
       return;
     }
 

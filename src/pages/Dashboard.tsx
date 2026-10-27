@@ -20,21 +20,31 @@ export default function Dashboard() {
   const [travelers, setTravelers] = useState<PublicTraveler[]>([]);
   const [createdTripCount, setCreatedTripCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [tripListError, setTripListError] = useState('');
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       const [joined, published, people, mine] = await Promise.all([
-        fetchMyTrips(), fetchPublishedTrips(), fetchTravelers(), currentUser ? fetchTripsCreatedBy(currentUser.id) : Promise.resolve([]),
+        fetchMyTrips(), fetchPublishedTrips(), fetchTravelers(),
+        currentUser ? fetchTripsCreatedBy(currentUser.id).catch((error: unknown) => {
+          if (active) setTripListError(error instanceof Error ? error.message : 'Could not load your created trips.');
+          return null;
+        }) : Promise.resolve([]),
       ]);
       if (!active) return;
       setJoinedTrips(joined);
       setPublishedTrips(published);
       setTravelers(people.filter((person) => person.id !== currentUser?.id).slice(0, 3));
-      setCreatedTripCount(mine.length);
+      setCreatedTripCount(mine?.length ?? 0);
       setLoading(false);
     };
-    void load();
+    void load().catch((error: unknown) => {
+      if (!active) return;
+      console.error('Could not load dashboard data', error);
+      setTripListError(error instanceof Error ? error.message : 'Could not load dashboard data.');
+      setLoading(false);
+    });
     return () => { active = false; };
   }, [currentUser]);
 
@@ -49,8 +59,9 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] pb-24 pt-16 md:pb-8"><div className="mx-auto max-w-7xl px-4 py-8 md:px-6">
-      <section className="dashboard-welcome relative mb-7 overflow-hidden rounded-[32px] bg-slate-950 px-6 py-9 shadow-xl md:px-10 md:py-12"><img src="https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=1800&h=850&fit=crop&auto=format" alt="Mountain lake travel landscape" className="absolute inset-0 h-full w-full object-cover opacity-65"/><div className="dashboard-welcome-overlay absolute inset-0"/><div className="relative z-10 max-w-2xl"><span className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-slate-950/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">✦ YOUR NEXT CHAPTER STARTS HERE</span><h1 className="dashboard-welcome-title mt-4 text-3xl font-bold tracking-tight md:text-5xl">Welcome back, {currentUser?.fullName?.split(' ')[0] || 'traveler'}.</h1><p className="dashboard-welcome-copy mt-3 max-w-xl text-sm leading-relaxed md:text-base">Your people, your plans, and a whole world of shared adventures—ready when you are.</p><div className="mt-6 flex flex-wrap gap-3"><button className="rounded-full bg-emerald-400 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-300" onClick={() => navigate('/discover')}>Find your next trip →</button><button className="rounded-full border border-white/50 bg-slate-950/35 px-5 py-3 text-sm font-semibold text-white backdrop-blur hover:bg-slate-950/60" onClick={() => navigate('/ai-assistant')}>✦ Ask TripMates AI</button></div></div></section>
-      <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">{stats.map((stat, index) => <div key={stat.label} className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5 ${index === 0 ? 'md:rounded-l-[26px]' : ''}`}><div className="mb-3 flex items-center justify-between"><span className="text-xs font-medium text-slate-500">{stat.label}</span><span className="flex h-9 w-9 items-center justify-center rounded-xl text-lg" style={{ background: `${stat.color}18` }}>{stat.icon}</span></div><div className="text-3xl font-bold" style={{ color: stat.color }}>{loading ? '—' : stat.value}</div><div className="mt-2 h-1 w-12 rounded-full" style={{ background: stat.color }}/></div>)}</div>
+      <section className="dashboard-welcome relative mb-7 overflow-hidden rounded-[32px] bg-slate-950 px-6 py-9 shadow-xl md:px-10 md:py-12"><img src="https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=1800&h=850&fit=crop&auto=format" alt="Mountain lake travel landscape" className="absolute inset-0 h-full w-full object-cover opacity-65"/><div className="dashboard-welcome-overlay absolute inset-0"/><div className="relative z-10 max-w-2xl"><span className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-slate-950/45 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">✦ YOUR NEXT CHAPTER STARTS HERE</span><h1 className="dashboard-welcome-title mt-4 text-3xl font-bold tracking-tight md:text-5xl">Welcome back, {currentUser?.fullName?.split(' ')[0] || 'traveler'}.</h1><p className="dashboard-welcome-copy mt-3 max-w-xl text-sm leading-relaxed md:text-base">Your people, your plans, and a whole world of shared adventures—ready when you are.</p><div className="mt-6 flex flex-wrap gap-3"><button className="rounded-full bg-emerald-400 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-300" onClick={() => navigate('/discover')}>Find your next trip →</button></div></div></section>
+      {tripListError && <p role="alert" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Some dashboard data could not be loaded: {tripListError}</p>}
+      <div className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">{stats.map((stat, index) => <div key={stat.label} className={`relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:p-5 ${index === 0 ? 'md:rounded-l-[26px]' : ''}`}><div className="mb-3 flex items-center justify-between"><span className="text-xs font-medium text-slate-500">{stat.label}</span><span className="flex h-9 w-9 items-center justify-center rounded-xl text-lg" style={{ background: `${stat.color}18` }}>{stat.icon}</span></div><div className="text-3xl font-bold" style={{ color: stat.color }}>{loading || (stat.label === 'Trips created' && tripListError) ? '—' : stat.value}</div><div className="mt-2 h-1 w-12 rounded-full" style={{ background: stat.color }}/></div>)}</div>
       <div className="grid gap-6 md:grid-cols-3">
         <div className="space-y-6 md:col-span-2">
           <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
