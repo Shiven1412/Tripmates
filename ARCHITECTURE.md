@@ -10,22 +10,28 @@ The app's primary data model and policies are defined in `supabase/schema.sql`. 
 
 - The frontend establishes identity from a validated Supabase Auth session and loads its public profile from Supabase.
 - `USER`, `TRAVEL_AGENT`, and `ADMIN` are profile roles. Client-side route checks improve the UI but do not grant privileges.
-- Verification status and privileged role changes must be written by a trusted server-side process. The prepared migration prevents self-service changes to protected profile and verification-review fields.
-- Trip inserts require an approved organizer role in the database. Trip updates and membership/capacity rules are additionally governed by RLS and database triggers.
+- Verification status and privileged role changes are written through administrator-only database functions. The workflow migration prevents self-service changes to protected profile and review fields, records administrator decisions, and grants organizer role only when an application is approved.
+- Signed-in users can submit organizer applications and identity evidence; administrators review both queues in the admin dashboard. Rejections require an applicant-visible note. Trip inserts require an approved organizer role in the database.
+- Review access and trip membership/capacity rules are governed by RLS, storage policies, database functions, and triggers—not by client-side checks alone.
 - The database migration is not automatically applied by the frontend build or deployment. Review, backup, apply, and post-migration verification are release prerequisites.
+- The standalone `admin` application authenticates independently against the same Supabase project. Admin visibility is confirmed from the database, and admin reads/actions require RLS or narrowly scoped RPC authorization. The main app exposes its admin link only after a fresh Auth/profile check and a configured HTTPS admin URL.
+- Admin profiles/trips reads, reason-required audited trip archival, self-review guards, and creator publication entitlements are prepared in `20261029_admin_and_creator_entitlements.sql`. Operational records and admin workflows are in `20261030_operational_workflows.sql`; customer refund requests and payment disputes are added by `20261031_customer_finance_actions.sql`. User refund requests require administrator processing and do not directly invoke Razorpay. The admin app does not receive a service-role key.
+- Free creator publication is enforced transactionally in Postgres: drafts and edits to an already public trip do not consume additional allowance; each transition back into a public state is checked against an immutable publication ledger and the rolling 12-month free allowance. Razorpay order creation, signature/provider verification, webhook reconciliation, and reason-required refund records have server-side Edge Functions. The monthly plan template is inactive at INR 0, the publication entitlement remains a placeholder, and recurring billing is not implemented. Checkout/refunds remain gated until owner terms, policy, secrets, and staging verification are complete.
 
 ## Product and data paths
 
 - Trip discovery, trip memberships, profiles, and messaging use Supabase tables, views, and RLS.
 - Trip creation persists the fields supported by the Supabase `trips` schema. Drafts are private to their owner until published.
-- TripMates does not currently provide integrated bookings, payments, live weather, map routing, a user-facing organizer approval workflow, or a complete verification-review workflow.
-- Verification storage and administrative review require a privacy and access-control review before real identity documents are collected.
+- TripMates does not currently provide integrated bookings, payments, live weather, map routing, or automated identity verification. Organizer applications and identity evidence require manual administrator review.
+- Group expense splitting and payment reporting are not a payment provider, wallet, payout, or booking ledger. Users can submit support cases/replies, report profiles or trips, view the status of their reports, open creator-payment disputes, and request a refund review; administrators handle case decisions and any provider refund processing. Advisory risk signals are human-reviewed and never trigger automated restrictions; they are not a predictive fraud score.
+- Identity documents are held in a private bucket, with time-limited signed previews for authorized admins. Define and approve retention/deletion, reviewer ownership, and appeal procedures before collecting real identity documents.
 
 ## Express/Prisma prototype
 
 `server/index.js` is a separate legacy/prototype service with in-memory demo behavior and a Prisma model that is not the frontend's authoritative data path. In production mode, its `/api` feature endpoints and public upload serving are disabled; the health endpoint reports the service as disabled. Do not deploy it as a production API until authentication, authorization, persistence, uploads, rate limits, and operational controls are implemented and tested.
 
 The `.env.example` file documents variable names only. `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` configure the browser client. `VITE_API_URL`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `PORT`, and `DATABASE_URL` relate to the prototype API/AI path. Never expose server secrets through a `VITE_` variable. The Google Maps client variable is not evidence that maps are integrated.
+`VITE_ADMIN_APP_URL` configures the separate admin origin; it is a public URL and must use HTTPS outside local development. Supabase sessions are not transferred between origins.
 
 ## Validation
 

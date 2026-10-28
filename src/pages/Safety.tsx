@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useCurrentUser } from '../lib/auth';
 import { fetchMyTrips } from '../lib/supabaseData';
+import { Link } from 'react-router';
 
 export default function Safety() {
   const user = useCurrentUser();
@@ -15,6 +16,10 @@ export default function Safety() {
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-6"><h2 className="mb-4 font-bold">Account details</h2><div className="space-y-3 text-sm"><div className="flex justify-between gap-4"><span className="text-slate-500">Email</span><span className="text-right">{user?.email || 'Not available'}</span></div><div className="flex justify-between gap-4"><span className="text-slate-500">Phone verification</span><span className="text-right text-slate-500">Not configured</span></div><div className="flex justify-between gap-4"><span className="text-slate-500">Identity verification</span><span className="text-right text-slate-500">Not configured</span></div></div></section>
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-6"><div className="flex items-center justify-between gap-4"><div><h2 className="font-bold">Location sharing</h2><p className="mt-1 text-xs text-slate-500">Live location sharing is not connected yet; this switch does not transmit your location.</p></div><button aria-pressed={locationSharing} onClick={() => setLocationSharing((value) => !value)} className={`relative h-7 w-12 rounded-full ${locationSharing ? 'bg-emerald-600' : 'bg-slate-300'}`}><span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${locationSharing ? 'left-6' : 'left-1'}`} /></button></div></section>
       <section className="mb-5 rounded-2xl border border-slate-200 bg-white p-6"><h2 className="mb-3 font-bold">Emergency contacts</h2><p className="text-sm text-slate-500">No emergency contacts have been saved. Emergency contact management is not connected yet.</p></section>
+      <section className="mb-5 grid gap-3 sm:grid-cols-2">
+        <Link to="/report" className="rounded-2xl border border-rose-200 bg-white p-5 hover:bg-rose-50"><h2 className="font-bold">Report a safety concern</h2><p className="mt-1 text-sm text-slate-600">Report a traveler from their profile, report a trip from its details, and track review status.</p></Link>
+        <Link to="/support" className="rounded-2xl border border-slate-200 bg-white p-5 hover:bg-slate-50"><h2 className="font-bold">Contact support</h2><p className="mt-1 text-sm text-slate-600">Open a support case and track its status.</p></Link>
+      </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-6"><h2 className="mb-3 font-bold">Your trips</h2>{trips.length ? <ul className="space-y-3">{trips.map((trip) => <li key={trip.id} className="flex justify-between gap-4 rounded-xl bg-slate-50 p-3 text-sm"><span className="font-medium">{trip.name}</span><span className="text-slate-500">{trip.date}</span></li>)}</ul> : <p className="text-sm text-slate-500">No joined trips to show.</p>}</section>
     </div></div>
   );

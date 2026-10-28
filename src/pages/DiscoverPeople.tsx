@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import { calculateCompatibility } from '../lib/travelLogic';
@@ -15,6 +16,7 @@ type Person = {
 };
 
 export default function DiscoverPeople() {
+  const navigate = useNavigate();
   const currentUser = useCurrentUser();
   const [people, setPeople] = useState<Person[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -113,6 +115,7 @@ export default function DiscoverPeople() {
                   <p className="mb-4 text-sm leading-relaxed text-gray-700">{person.bio}</p>
                   <div className="mb-4 flex flex-wrap gap-2">{person.interests.map((interest) => <span key={interest} className="tag text-xs">{interest}</span>)}</div>
                   <button className="btn-primary w-full justify-center py-3" onClick={() => handleConnect(person.id)}>{connected.has(person.id) ? '✓ Connection requested' : 'Connect'}</button>
+                  <button type="button" className="mt-3 w-full rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50" onClick={() => navigate(`/report?user=${encodeURIComponent(person.id)}`)}>Report profile</button>
                 </div>
               </div>
             </div>
@@ -132,6 +135,7 @@ export default function DiscoverPeople() {
                   <p className="mb-3 line-clamp-2 text-xs leading-relaxed text-gray-600">{candidate.bio}</p>
                   <div className="mb-4 flex flex-wrap gap-1.5">{candidate.interests.slice(0, 4).map((interest) => <span key={interest} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{interest}</span>)}</div>
                   <button className="w-full rounded-xl py-2.5 text-sm font-semibold" style={connected.has(candidate.id) ? { background: '#F0FDF4', color: '#059669', border: '1px solid #A7F3D0' } : { background: '#111111', color: 'white' }} onClick={() => handleConnect(candidate.id)}>{connected.has(candidate.id) ? '✓ Connection requested' : 'Connect →'}</button>
+                  <button type="button" className="mt-3 w-full rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50" onClick={() => navigate(`/report?user=${encodeURIComponent(candidate.id)}`)}>Report profile</button>
                 </div>
               </div>
             ))}

@@ -27,6 +27,9 @@ import SeasonalTrips from './pages/SeasonalTrips';
 import AdminDashboard from './pages/AdminDashboard';
 import AIAssistant from './pages/AIAssistant';
 import Verification from './pages/Verification';
+import OrganizerApplication from './pages/OrganizerApplication';
+import HelpCenter from './pages/HelpCenter';
+import CreatorSubscription from './pages/CreatorSubscription';
 
 function Root() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -90,6 +93,10 @@ export const router = createBrowserRouter([
       { path: 'seasonal-trips', Component: withProtected(SeasonalTrips) },
       { path: 'ai-assistant', Component: withProtected(AIAssistant) },
       { path: 'verification', Component: withProtected(Verification) },
+      { path: 'organizer-application', Component: withProtected(OrganizerApplication) },
+      { path: 'support', Component: withProtected(() => <HelpCenter mode="support" />) },
+      { path: 'report', Component: withProtected(() => <HelpCenter mode="report" />) },
+      { path: 'creator-subscription', Component: withProtected(CreatorSubscription) },
       { path: 'admin', Component: withProtected(AdminDashboard, ['ADMIN']) },
     ],
   },

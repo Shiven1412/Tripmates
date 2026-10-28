@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import AppLogo from './AppLogo';
 import { logout, useCurrentUser } from '../lib/auth';
+import { supabase } from '../lib/supabase';
 
 type NavProps = {
   sidebarOpen: boolean;
@@ -14,12 +15,12 @@ const primaryNavItems = [
   { label: 'Trips', to: '/trips', icon: '✈️' },
   { label: 'Messages', to: '/messages', icon: '✉️' },
   { label: 'Join requests', to: '/trip-requests', icon: '📨' },
-  { label: 'Community', to: '/community', icon: '💬' },
+  { label: 'Travel Stories', to: '/community', icon: '💬' },
   { label: 'Safety', to: '/safety', icon: '🛡️' },
   { label: 'Profile', to: '/profile', icon: '👤' },
 ];
 
-const desktopPrimaryNavItems = primaryNavItems.filter((item) => !['Join requests', 'Community', 'Safety'].includes(item.label));
+const desktopPrimaryNavItems = primaryNavItems.filter((item) => !['Join requests', 'Safety'].includes(item.label));
 const sidebarItems = [
   { label: 'Safety', to: '/safety', icon: '🛡️' },
   { label: 'Get Verified', to: '/verification', icon: '✅' },
@@ -49,9 +50,45 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
   const navigate = useNavigate();
   const user = useCurrentUser();
   const loggedIn = Boolean(user);
-  const availableServiceItems = user?.role === 'ADMIN'
-    ? [...serviceNavItems, { label: 'Admin Dashboard', to: '/admin', icon: '🛠️' }]
-    : serviceNavItems;
+  const [adminAccessVerified, setAdminAccessVerified] = useState(false);
+  const [adminAccessCheckFailed, setAdminAccessCheckFailed] = useState(false);
+  const adminAppUrl = resolveAdminAppUrl(import.meta.env.VITE_ADMIN_APP_URL);
+  const availableServiceItems = [
+    ...serviceNavItems,
+    ...(user?.role === 'USER' ? [{ label: 'Apply to organize', to: '/organizer-application', icon: '🧭' }] : []),
+    ...(user?.role === 'TRAVEL_AGENT' ? [{ label: 'Creator plans', to: '/creator-subscription', icon: '💳' }] : []),
+  ];
+
+  useEffect(() => {
+    const client = supabase;
+    if (!user || user.role !== 'ADMIN' || !client) {
+      setAdminAccessVerified(false);
+      setAdminAccessCheckFailed(false);
+      return;
+    }
+
+    let active = true;
+    setAdminAccessVerified(false);
+    setAdminAccessCheckFailed(false);
+    void (async () => {
+      try {
+        const { data: authData, error: authError } = await client.auth.getUser();
+        if (authError || !authData.user || authData.user.id !== user.id) throw new Error('Authenticated identity could not be confirmed.');
+        const { data: profile, error } = await client
+          .from('profiles')
+          .select('role')
+          .eq('id', authData.user.id)
+          .maybeSingle();
+        if (error) throw error;
+        if (active && profile?.role === 'ADMIN') setAdminAccessVerified(true);
+        else if (active) setAdminAccessCheckFailed(true);
+      } catch {
+        if (active) setAdminAccessCheckFailed(true);
+      }
+    })();
+
+    return () => { active = false; };
+  }, [user?.id, user?.role]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
@@ -190,6 +227,14 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
                           <span>{item.label}</span>
                         </NavLink>
                       ))}
+                      {adminAccessVerified && adminAppUrl && (
+                        <a href={adminAppUrl} onClick={handleNavClick} className="nav-item flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111111]">
+                          <span>🛠️</span><span>Admin Dashboard</span>
+                        </a>
+                      )}
+                      {user?.role === 'ADMIN' && adminAppUrl && adminAccessCheckFailed && (
+                        <p role="status" className="px-3 py-2 text-xs text-rose-700">Administrator access could not be verified; the admin link is hidden.</p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -254,6 +299,14 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
                       <span>{item.label}</span>
                     </NavLink>
                   ))}
+                  {adminAccessVerified && adminAppUrl && (
+                    <a href={adminAppUrl} onClick={handleNavClick} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-[#374151]">
+                      <span>🛠️</span><span>Admin Dashboard</span>
+                    </a>
+                  )}
+                  {user?.role === 'ADMIN' && adminAppUrl && adminAccessCheckFailed && (
+                    <p role="status" className="px-3 py-2 text-xs text-rose-700">Administrator access could not be verified; the admin link is hidden.</p>
+                  )}
                   <button className="btn-outline mt-2 w-full justify-center text-sm" onClick={handleLogout}>Logout</button>
                 </div>
               </div>
@@ -280,4 +333,16 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
       )}
     </>
   );
+}
+
+function resolveAdminAppUrl(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const isLocalDevelopmentUrl = import.meta.env.DEV && url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (url.protocol === 'https:' || isLocalDevelopmentUrl) return url.toString();
+    return null;
+  } catch {
+    return null;
+  }
 }

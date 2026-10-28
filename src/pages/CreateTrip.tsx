@@ -602,7 +602,7 @@ export default function CreateTrip() {
               <button onClick={startNewTrip} disabled={!canManageTrips} title={!canManageTrips ? 'Approved organizers only' : undefined} className="btn-primary py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50">+ Create Adventure</button>
             </div>
           </div>
-          {!canManageTrips && <p role="status" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Until an organizer review workflow is available, trip creation is restricted to accounts explicitly granted organizer approval by a platform administrator.</p>}
+          {!canManageTrips && <p role="status" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Trip creation requires administrator approval. <button type="button" onClick={() => navigate('/organizer-application')} className="font-semibold underline">Apply for organizer access</button></p>}
           {accessNotice && <p role="alert" className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{accessNotice}</p>}
 
           <div className="mb-8 flex flex-wrap gap-2">

@@ -47,6 +47,9 @@ export default function Footer() {
               <div><Link to="/ai-assistant" className="transition-colors hover:text-slate-900 dark:hover:text-white">AI assistant</Link></div>
               <div><Link to="/verification" className="transition-colors hover:text-slate-900 dark:hover:text-white">Verification</Link></div>
               <div><Link to="/wallet" className="transition-colors hover:text-slate-900 dark:hover:text-white">Wallet</Link></div>
+              <div><Link to="/support" className="transition-colors hover:text-slate-900 dark:hover:text-white">Contact support</Link></div>
+              <div><Link to="/report" className="transition-colors hover:text-slate-900 dark:hover:text-white">Report a concern</Link></div>
+              <div><Link to="/creator-subscription" className="transition-colors hover:text-slate-900 dark:hover:text-white">Creator plans &amp; billing</Link></div>
             </nav>
           </div>
 
