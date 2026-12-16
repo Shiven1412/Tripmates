@@ -523,8 +523,11 @@ create table if not exists public.identity_verifications (
   status text not null default 'PENDING' check (status in ('PENDING','APPROVED','REJECTED')),
   reviewer_note text,
   submitted_at timestamptz not null default now(),
-  reviewed_at timestamptz
+  reviewed_at timestamptz,
+  reviewed_by uuid references public.profiles(id)
 );
+alter table public.identity_verifications
+  add column if not exists reviewed_by uuid references public.profiles(id);
 
 create or replace function public.prevent_identity_review_field_changes()
 returns trigger
@@ -536,14 +539,18 @@ begin
   if tg_op = 'INSERT' and auth.uid() = new.user_id then
     new.reviewer_note := null;
     new.reviewed_at := null;
+    new.reviewed_by := null;
+    new.submitted_at := now();
   elsif tg_op = 'UPDATE' and auth.uid() = old.user_id then
     if new.user_id is distinct from old.user_id
       or new.status is distinct from 'PENDING'
       or (new.reviewer_note is distinct from old.reviewer_note and new.reviewer_note is not null)
-      or (new.reviewed_at is distinct from old.reviewed_at and new.reviewed_at is not null) then
+      or (new.reviewed_at is distinct from old.reviewed_at and new.reviewed_at is not null)
+      or (new.reviewed_by is distinct from old.reviewed_by and new.reviewed_by is not null) then
       raise exception 'Only an authorized reviewer can change verification decisions or review notes.'
         using errcode = '42501';
     end if;
+    new.submitted_at := now();
   end if;
 
   return new;
@@ -586,13 +593,224 @@ as $$
 $$;
 revoke all on function public.is_platform_admin() from public, anon;
 grant execute on function public.is_platform_admin() to authenticated;
+
+create table if not exists public.organizer_applications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null unique references public.profiles(id) on delete cascade,
+  applicant_name text not null,
+  contact_email text not null,
+  organization_name text not null check (char_length(trim(organization_name)) between 2 and 160),
+  experience text not null check (char_length(trim(experience)) between 50 and 2000),
+  website text check (website is null or (char_length(website) <= 2048 and website ~* '^https?://')),
+  status text not null default 'PENDING' check (status in ('PENDING','APPROVED','REJECTED')),
+  reviewer_note text check (reviewer_note is null or char_length(reviewer_note) <= 500),
+  submitted_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid references public.profiles(id)
+);
+alter table public.organizer_applications add column if not exists applicant_name text;
+alter table public.organizer_applications add column if not exists contact_email text;
+update public.organizer_applications a
+set applicant_name = coalesce(nullif(a.applicant_name, ''), p.full_name),
+    contact_email = coalesce(nullif(a.contact_email, ''), p.email)
+from public.profiles p
+where p.id = a.user_id
+  and (a.applicant_name is null or a.contact_email is null);
+alter table public.organizer_applications alter column applicant_name set not null;
+alter table public.organizer_applications alter column contact_email set not null;
+create index if not exists organizer_applications_status_submitted_idx
+  on public.organizer_applications(status, submitted_at asc);
+alter table public.organizer_applications enable row level security;
+revoke all on public.organizer_applications from anon, authenticated;
+grant select on public.organizer_applications to authenticated;
+drop policy if exists "Applicants and admins can read organizer applications" on public.organizer_applications;
+create policy "Applicants and admins can read organizer applications" on public.organizer_applications
+  for select to authenticated using (user_id = auth.uid() or public.is_platform_admin());
+
+create table if not exists public.admin_review_audit (
+  id uuid primary key default gen_random_uuid(),
+  review_type text not null check (review_type in ('IDENTITY','ORGANIZER')),
+  subject_id uuid not null,
+  actor_id uuid not null references public.profiles(id),
+  previous_status text not null,
+  new_status text not null,
+  reviewer_note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_review_audit_created_idx
+  on public.admin_review_audit(created_at desc);
+alter table public.admin_review_audit enable row level security;
+revoke all on public.admin_review_audit from anon, authenticated;
+grant select on public.admin_review_audit to authenticated;
+drop policy if exists "Admins can read review audit" on public.admin_review_audit;
+create policy "Admins can read review audit" on public.admin_review_audit
+  for select to authenticated using (public.is_platform_admin());
+
+create or replace function public.submit_organizer_application(
+  p_organization_name text,
+  p_experience text,
+  p_website text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  application_id uuid;
+  applicant_role text;
+  applicant_name text;
+  applicant_email text;
+  normalized_website text := nullif(trim(p_website), '');
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in to apply for organizer access.' using errcode = '42501';
+  end if;
+  if char_length(trim(coalesce(p_organization_name, ''))) not between 2 and 160
+    or char_length(trim(coalesce(p_experience, ''))) not between 50 and 2000
+    or (normalized_website is not null and (char_length(normalized_website) > 2048 or normalized_website !~* '^https?://')) then
+    raise exception 'Organizer application details are invalid.' using errcode = '22023';
+  end if;
+
+  select role, full_name, email into applicant_role, applicant_name, applicant_email
+  from public.profiles where id = auth.uid();
+  if not found then
+    raise exception 'Complete your profile before applying.' using errcode = '23503';
+  end if;
+  if applicant_role <> 'USER' then
+    raise exception 'This account is not eligible to apply for organizer access.' using errcode = '42501';
+  end if;
+
+  insert into public.organizer_applications (
+    user_id, applicant_name, contact_email, organization_name, experience, website, status, reviewer_note,
+    submitted_at, reviewed_at, reviewed_by
+  ) values (
+    auth.uid(), applicant_name, applicant_email, trim(p_organization_name), trim(p_experience), normalized_website, 'PENDING', null,
+    now(), null, null
+  )
+  on conflict (user_id) do update
+  set applicant_name = excluded.applicant_name,
+      contact_email = excluded.contact_email,
+      organization_name = excluded.organization_name,
+      experience = excluded.experience,
+      website = excluded.website,
+      status = 'PENDING',
+      reviewer_note = null,
+      submitted_at = now(),
+      reviewed_at = null,
+      reviewed_by = null
+  where public.organizer_applications.status = 'REJECTED'
+  returning id into application_id;
+
+  if application_id is null then
+    raise exception 'An organizer application is already pending or approved.' using errcode = '23505';
+  end if;
+  return application_id;
+end;
+$$;
+revoke all on function public.submit_organizer_application(text, text, text) from public, anon;
+grant execute on function public.submit_organizer_application(text, text, text) to authenticated;
+
+create or replace function public.review_organizer_application(
+  p_application_id uuid,
+  p_status text,
+  p_note text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  application_user_id uuid;
+  previous_status text;
+  normalized_note text := nullif(trim(p_note), '');
+begin
+  if not public.is_platform_admin() then
+    raise exception 'Only platform administrators can review organizer applications.' using errcode = '42501';
+  end if;
+  if p_status is null or p_status not in ('APPROVED','REJECTED')
+    or (normalized_note is not null and char_length(normalized_note) > 500)
+    or (p_status = 'REJECTED' and char_length(coalesce(normalized_note, '')) < 3) then
+    raise exception 'Organizer review decision is invalid.' using errcode = '22023';
+  end if;
+
+  select user_id, status into application_user_id, previous_status
+  from public.organizer_applications where id = p_application_id for update;
+  if not found or previous_status <> 'PENDING' then
+    raise exception 'This organizer application is no longer pending.' using errcode = 'P0002';
+  end if;
+
+  update public.organizer_applications
+  set status = p_status, reviewer_note = normalized_note, reviewed_at = now(), reviewed_by = auth.uid()
+  where id = p_application_id;
+
+  update public.profiles
+  set role = case when p_status = 'APPROVED' and role = 'USER' then 'TRAVEL_AGENT' else role end,
+      updated_at = now()
+  where id = application_user_id;
+
+  insert into public.admin_review_audit (
+    review_type, subject_id, actor_id, previous_status, new_status, reviewer_note
+  ) values (
+    'ORGANIZER', p_application_id, auth.uid(), previous_status, p_status, normalized_note
+  );
+end;
+$$;
+revoke all on function public.review_organizer_application(uuid, text, text) from public, anon;
+grant execute on function public.review_organizer_application(uuid, text, text) to authenticated;
+
+create or replace function public.review_identity_verification(
+  p_submission_id uuid,
+  p_status text,
+  p_note text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  previous_status text;
+  normalized_note text := nullif(trim(p_note), '');
+begin
+  if not public.is_platform_admin() then
+    raise exception 'Only platform administrators can review identity submissions.' using errcode = '42501';
+  end if;
+  if p_status is null or p_status not in ('APPROVED','REJECTED')
+    or (normalized_note is not null and char_length(normalized_note) > 500)
+    or (p_status = 'REJECTED' and char_length(coalesce(normalized_note, '')) < 3) then
+    raise exception 'Identity review decision is invalid.' using errcode = '22023';
+  end if;
+
+  select status into previous_status
+  from public.identity_verifications where id = p_submission_id for update;
+  if not found or previous_status <> 'PENDING' then
+    raise exception 'This identity submission is no longer pending.' using errcode = 'P0002';
+  end if;
+
+  update public.identity_verifications
+  set status = p_status, reviewer_note = normalized_note, reviewed_at = now(), reviewed_by = auth.uid()
+  where id = p_submission_id;
+
+  insert into public.admin_review_audit (
+    review_type, subject_id, actor_id, previous_status, new_status, reviewer_note
+  ) values (
+    'IDENTITY', p_submission_id, auth.uid(), previous_status, p_status, normalized_note
+  );
+end;
+$$;
+revoke all on function public.review_identity_verification(uuid, text, text) from public, anon;
+grant execute on function public.review_identity_verification(uuid, text, text) to authenticated;
+
 drop policy if exists "Users can read their own identity verification" on public.identity_verifications;
 create policy "Users can read their own identity verification" on public.identity_verifications
   for select to authenticated using (user_id = auth.uid() or public.is_platform_admin());
 drop policy if exists "Admins can review identity verifications" on public.identity_verifications;
-create policy "Admins can review identity verifications" on public.identity_verifications
-  for update to authenticated using (public.is_platform_admin())
-  with check (public.is_platform_admin() and status in ('APPROVED','REJECTED'));
+drop policy if exists "Users can update their own pending identity verification" on public.identity_verifications;
+create policy "Users can update their own pending identity verification" on public.identity_verifications
+  for update to authenticated using (user_id = auth.uid() and status in ('PENDING','REJECTED'))
+  with check (user_id = auth.uid() and status = 'PENDING');
 drop policy if exists "Users can submit their own identity verification" on public.identity_verifications;
 create policy "Users can submit their own identity verification" on public.identity_verifications
   for insert to authenticated with check (user_id = auth.uid() and status = 'PENDING');
@@ -1015,3 +1233,239 @@ begin
   end if;
 end;
 $$;
+
+drop policy if exists "Platform admins can read profiles" on public.profiles;
+create policy "Platform admins can read profiles"
+  on public.profiles for select to authenticated
+  using (public.is_platform_admin());
+drop policy if exists "Platform admins can read trips" on public.trips;
+create policy "Platform admins can read trips"
+  on public.trips for select to authenticated
+  using (public.is_platform_admin());
+
+create table if not exists public.admin_action_audit (
+  id uuid primary key default gen_random_uuid(),
+  actor_id uuid not null references public.profiles(id),
+  action text not null check (action in ('TRIP_ARCHIVED')),
+  target_type text not null check (target_type in ('TRIP')),
+  target_id uuid not null,
+  reason text not null check (char_length(trim(reason)) between 3 and 500),
+  previous_value jsonb not null default '{}'::jsonb,
+  new_value jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists admin_action_audit_created_at_idx
+  on public.admin_action_audit(created_at desc);
+alter table public.admin_action_audit enable row level security;
+revoke all on public.admin_action_audit from public, anon, authenticated;
+grant select on public.admin_action_audit to authenticated;
+drop policy if exists "Platform admins can read admin action audit" on public.admin_action_audit;
+create policy "Platform admins can read admin action audit"
+  on public.admin_action_audit for select to authenticated
+  using (public.is_platform_admin());
+
+create or replace function public.moderate_trip(p_trip_id uuid, p_action text, p_reason text)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  previous_status text;
+  normalized_reason text := nullif(trim(p_reason), '');
+begin
+  if not public.is_platform_admin() then
+    raise exception 'Only platform administrators can moderate trips.' using errcode = '42501';
+  end if;
+  if p_action is distinct from 'ARCHIVE'
+    or char_length(coalesce(normalized_reason, '')) not between 3 and 500 then
+    raise exception 'A valid moderation action and reason are required.' using errcode = '22023';
+  end if;
+
+  select status into previous_status from public.trips where id = p_trip_id for update;
+  if not found then
+    raise exception 'Trip not found.' using errcode = 'P0002';
+  end if;
+  if previous_status = 'ARCHIVED' then
+    raise exception 'This trip is already archived.' using errcode = 'P0002';
+  end if;
+
+  update public.trips
+  set status = 'ARCHIVED', visibility = 'PRIVATE', updated_at = now()
+  where id = p_trip_id;
+  insert into public.admin_action_audit (
+    actor_id, action, target_type, target_id, reason, previous_value, new_value
+  ) values (
+    auth.uid(), 'TRIP_ARCHIVED', 'TRIP', p_trip_id, normalized_reason,
+    jsonb_build_object('status', previous_status),
+    jsonb_build_object('status', 'ARCHIVED', 'visibility', 'PRIVATE')
+  );
+end;
+$$;
+revoke all on function public.moderate_trip(uuid, text, text) from public, anon;
+grant execute on function public.moderate_trip(uuid, text, text) to authenticated;
+
+create table if not exists public.creator_subscription_plans (
+  id uuid primary key default gen_random_uuid(),
+  plan_code text not null unique check (plan_code ~ '^[A-Z0-9_]{2,40}$'),
+  name text not null check (char_length(trim(name)) between 2 and 100),
+  price_amount numeric(12, 2) not null default 0 check (price_amount >= 0),
+  currency text not null default 'INR' check (currency ~ '^[A-Z]{3}$'),
+  duration_days integer not null default 0 check (duration_days >= 0),
+  publication_limit integer check (publication_limit is null or publication_limit > 0),
+  active boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.creator_subscription_plans enable row level security;
+revoke all on public.creator_subscription_plans from public, anon, authenticated;
+grant all on public.creator_subscription_plans to service_role;
+insert into public.creator_subscription_plans
+  (plan_code, name, price_amount, currency, duration_days, publication_limit, active)
+values ('FREE', 'Free creator', 0, 'INR', 0, 1, true)
+on conflict (plan_code) do nothing;
+
+create table if not exists public.creator_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  creator_id uuid not null references public.profiles(id) on delete cascade,
+  plan_id uuid not null references public.creator_subscription_plans(id),
+  status text not null check (status in ('PENDING','ACTIVE','PAST_DUE','CANCELLED','EXPIRED')),
+  starts_at timestamptz not null,
+  expires_at timestamptz not null,
+  provider text,
+  provider_subscription_id text unique,
+  provider_payment_reference text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (expires_at > starts_at),
+  check (provider is null or provider in ('RAZORPAY'))
+);
+create index if not exists creator_subscriptions_entitlement_idx
+  on public.creator_subscriptions(creator_id, status, expires_at desc);
+alter table public.creator_subscriptions enable row level security;
+revoke all on public.creator_subscriptions from public, anon, authenticated;
+grant all on public.creator_subscriptions to service_role;
+
+create table if not exists public.creator_publication_ledger (
+  id uuid primary key default gen_random_uuid(),
+  creator_id uuid not null references public.profiles(id) on delete cascade,
+  trip_id uuid not null,
+  subscription_id uuid references public.creator_subscriptions(id),
+  published_at timestamptz not null default now()
+);
+create index if not exists creator_publication_ledger_free_window_idx
+  on public.creator_publication_ledger(creator_id, published_at desc)
+  where subscription_id is null;
+create index if not exists creator_publication_ledger_subscription_idx
+  on public.creator_publication_ledger(subscription_id, published_at desc)
+  where subscription_id is not null;
+create index if not exists creator_publication_ledger_trip_idx
+  on public.creator_publication_ledger(trip_id);
+alter table public.creator_publication_ledger enable row level security;
+revoke all on public.creator_publication_ledger from public, anon, authenticated;
+grant all on public.creator_publication_ledger to service_role;
+
+create or replace function public.enforce_creator_publication_entitlement()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  was_public boolean := false;
+  will_be_public boolean;
+  v_subscription_id uuid;
+  v_subscription_starts_at timestamptz;
+  v_publication_limit integer;
+  v_publication_count bigint;
+begin
+  if tg_op = 'UPDATE' then
+    was_public := old.status in ('OPEN','FULL') and old.visibility = 'PUBLIC';
+  end if;
+  will_be_public := new.status in ('OPEN','FULL') and new.visibility = 'PUBLIC';
+  if not will_be_public or was_public then
+    return new;
+  end if;
+
+  perform 1 from public.profiles where id = new.created_by for update;
+  if not found then
+    raise exception 'Trip creator profile not found.' using errcode = '23503';
+  end if;
+
+  select s.id, s.starts_at, p.publication_limit
+  into v_subscription_id, v_subscription_starts_at, v_publication_limit
+  from public.creator_subscriptions s
+  join public.creator_subscription_plans p on p.id = s.plan_id
+  where s.creator_id = new.created_by
+    and s.status = 'ACTIVE'
+    and s.starts_at <= now()
+    and s.expires_at > now()
+    and p.active
+  order by s.expires_at desc
+  limit 1;
+
+  if v_subscription_id is not null then
+    if v_publication_limit is not null then
+      select count(*) into v_publication_count
+      from public.creator_publication_ledger ledger
+      where ledger.subscription_id = v_subscription_id
+        and ledger.published_at >= v_subscription_starts_at;
+      if v_publication_count >= v_publication_limit then
+        raise exception 'This creator subscription has reached its publication limit.' using errcode = 'P0001';
+      end if;
+    end if;
+  else
+    select count(*) into v_publication_count
+    from public.creator_publication_ledger ledger
+    where ledger.creator_id = new.created_by
+      and ledger.subscription_id is null
+      and ledger.published_at >= now() - interval '12 months';
+    if v_publication_count >= 1 then
+      raise exception 'Free creators may publish one trip in a rolling 12-month period. Drafts and edits do not use this allowance.' using errcode = 'P0001';
+    end if;
+  end if;
+
+  insert into public.creator_publication_ledger (creator_id, trip_id, subscription_id)
+  values (new.created_by, new.id, v_subscription_id);
+  return new;
+end;
+$$;
+revoke all on function public.enforce_creator_publication_entitlement() from public, anon, authenticated;
+drop trigger if exists enforce_creator_publication_entitlement on public.trips;
+create trigger enforce_creator_publication_entitlement
+  after insert or update of status, visibility on public.trips
+  for each row execute function public.enforce_creator_publication_entitlement();
+
+create or replace function public.prevent_identity_self_approval()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if new.status = 'APPROVED' and new.user_id = new.reviewed_by then
+    raise exception 'Administrators cannot approve their own identity verification.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists a_prevent_identity_self_approval on public.identity_verifications;
+create trigger a_prevent_identity_self_approval
+  before insert or update of status, reviewed_by on public.identity_verifications
+  for each row execute function public.prevent_identity_self_approval();
+
+create or replace function public.prevent_organizer_self_approval()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if new.status = 'APPROVED' and new.user_id = new.reviewed_by then
+    raise exception 'Administrators cannot approve their own organizer application.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists prevent_organizer_self_approval on public.organizer_applications;
+create trigger prevent_organizer_self_approval
+  before insert or update of status, reviewed_by on public.organizer_applications
+  for each row execute function public.prevent_organizer_self_approval();
