@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 
+const billingEnabled = import.meta.env.VITE_CREATOR_BILLING_ENABLED === 'true';
+
 type Plan = { id: string; name: string; plan_code: string; price_amount: number; currency: string; duration_days: number; publication_limit: number | null };
 type CheckoutOrder = { order_id: string; amount: number; currency: string; key_id: string };
 type PaymentOrder = { id: string; amount_paise: number; currency: string; status: string; razorpay_payment_id: string | null; created_at: string };
@@ -164,6 +166,10 @@ export default function CreatorSubscription() {
   };
 
   const startCheckout = async (plan: Plan) => {
+    if (!billingEnabled) {
+      setErrorMessage('Paid creator subscriptions are disabled during the beta. No payment will be collected.');
+      return;
+    }
     if (!supabase) return;
     setWorkingPlan(plan.id);
     setErrorMessage('');
@@ -222,16 +228,19 @@ export default function CreatorSubscription() {
     <div className="min-h-screen bg-[#FAFAFA] pb-24 pt-20 md:pb-8">
       <main className="mx-auto max-w-3xl px-4 py-8 md:px-6">
         <h1 className="text-3xl font-bold">Creator plans</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">Payments are created and verified by the server through Razorpay. Plans grant fixed-duration access and do not auto-renew. Never share card or UPI credentials with TripMates.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-600">Individual organisers receive three free published trips per calendar year during the beta. Paid subscriptions are not available and no payment will be collected.</p>
         {errorMessage && <p role="alert" className="mt-5 rounded-xl bg-rose-50 p-4 text-sm text-rose-700">{errorMessage}</p>}
         {notice && <p role="status" className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
         {activeSubscription && <p className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">An active plan is recorded through {new Date(activeSubscription.expires_at).toLocaleDateString()}.</p>}
         {loading && <p className="mt-6 text-sm text-slate-500">Loading available plans…</p>}
-        {!loading && plans.length === 0 && <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
-          Paid creator checkout is not yet available: there are no active priced plans. The plan price and publication entitlement need owner approval before activation.
+        {!billingEnabled && <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
+          Subscription upgrades are coming soon. This controlled beta does not collect subscription payments.
+        </div>}
+        {billingEnabled && !loading && plans.length === 0 && <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-6 text-amber-900">
+          No active paid creator plans are configured.
         </div>}
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          {plans.map((plan) => (
+          {billingEnabled && plans.map((plan) => (
             <article key={plan.id} className="rounded-2xl border border-slate-200 bg-white p-5">
               <h2 className="text-lg font-bold">{plan.name}</h2>
               <p className="mt-2 text-2xl font-bold">{plan.currency} {Number(plan.price_amount).toFixed(2)}</p>

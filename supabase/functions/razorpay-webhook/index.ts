@@ -3,6 +3,9 @@ import { constantTimeEqual, getRequiredEnv, hmacHex, jsonResponse } from '../_sh
 
 Deno.serve(async (request) => {
   if (request.method !== 'POST') return jsonResponse(request, { error: 'Method not allowed.' }, 405);
+  if (Deno.env.get('CREATOR_BILLING_ENABLED') !== 'true') {
+    return jsonResponse(request, { error: 'Creator payment processing is disabled during the beta.' }, 409);
+  }
 
   try {
     const supabaseUrl = getRequiredEnv('SUPABASE_URL');

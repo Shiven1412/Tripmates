@@ -8,7 +8,7 @@ type OrganizerApplicationRecord = {
   organization_name: string;
   experience: string;
   website: string | null;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'NEEDS_INFORMATION' | 'SUSPENDED';
   reviewer_note: string | null;
   submitted_at: string;
 };
@@ -130,11 +130,15 @@ export default function OrganizerApplication() {
     }
   };
 
-  const canApply = user?.role === 'USER' && record?.status !== 'PENDING' && record?.status !== 'APPROVED';
+  const canApply = user?.role === 'USER' && (!record || record.status === 'REJECTED' || record.status === 'NEEDS_INFORMATION');
   const statusClass = record?.status === 'APPROVED'
     ? 'bg-emerald-100 text-emerald-800'
     : record?.status === 'REJECTED'
       ? 'bg-rose-100 text-rose-800'
+      : record?.status === 'SUSPENDED'
+        ? 'bg-rose-100 text-rose-800'
+        : record?.status === 'NEEDS_INFORMATION'
+          ? 'bg-sky-100 text-sky-800'
       : 'bg-amber-100 text-amber-800';
 
   return (
@@ -165,6 +169,8 @@ export default function OrganizerApplication() {
                 ? <p className="mt-3 text-sm text-emerald-800">Organizer access is active. You can now <Link className="font-semibold underline" to="/create-trip">create a trip</Link>.</p>
                 : record.status === 'APPROVED' && <div className="mt-3"><p className="text-sm text-emerald-800">Your application is approved. Refresh your account role to activate organizer tools.</p><button type="button" onClick={() => void refreshApplicationStatus()} className="mt-2 text-sm font-semibold text-emerald-700 underline">Refresh account access</button></div>}
               {record.status === 'PENDING' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-600">Your application is being reviewed. You will be able to create trips after approval.</p><button type="button" onClick={() => void refreshApplicationStatus()} className="text-sm font-semibold text-emerald-700 underline">Refresh status</button></div>}
+              {record.status === 'NEEDS_INFORMATION' && <p className="mt-3 text-sm text-sky-800">Please update the information requested by the administrator and resubmit below.</p>}
+              {record.status === 'SUSPENDED' && <p className="mt-3 text-sm text-rose-800">Organizer publishing is suspended. Contact support if you believe this is an error.</p>}
             </section>}
 
             {user?.role !== 'USER' && user?.role !== 'TRAVEL_AGENT' && user?.role !== 'ADMIN' && (
@@ -186,7 +192,7 @@ export default function OrganizerApplication() {
               </label>
               <p className="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">Applications are reviewed by platform administrators. Do not include identity documents or other sensitive personal information in the description.</p>
               <div className="flex justify-end">
-                <button type="button" onClick={() => void submit()} disabled={submitting || !supabase || user?.role !== 'USER'} className="btn-primary px-6 py-3 disabled:opacity-50">{submitting ? 'Submitting…' : record?.status === 'REJECTED' ? 'Resubmit application' : 'Submit application'}</button>
+                <button type="button" onClick={() => void submit()} disabled={submitting || !supabase || user?.role !== 'USER'} className="btn-primary px-6 py-3 disabled:opacity-50">{submitting ? 'Submitting…' : record?.status === 'REJECTED' || record?.status === 'NEEDS_INFORMATION' ? 'Resubmit application' : 'Submit application'}</button>
               </div>
             </section>}
           </>

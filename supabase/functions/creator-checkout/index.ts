@@ -5,6 +5,9 @@ Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return jsonResponse(request, {});
   if (request.method !== 'POST') return jsonResponse(request, { error: 'Method not allowed.' }, 405);
   if (!isAllowedOrigin(request)) return jsonResponse(request, { error: 'Origin is not allowed.' }, 403);
+  if (Deno.env.get('CREATOR_BILLING_ENABLED') !== 'true') {
+    return jsonResponse(request, { error: 'Creator subscription checkout is disabled during the beta.' }, 409);
+  }
 
   try {
     const token = getBearerToken(request);

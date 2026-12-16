@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { fetchFriendshipStates, sendFriendRequest } from '../lib/supabaseData';
 import { calculateCompatibility } from '../lib/travelLogic';
 
 type Person = {
@@ -22,6 +23,9 @@ export default function DiscoverPeople() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [viewMode, setViewMode] = useState<'swipe' | 'grid'>('grid');
   const [connected, setConnected] = useState<Set<string>>(new Set());
+  const [blockedPeople, setBlockedPeople] = useState<Array<{ id: string; full_name: string | null }>>([]);
+  const [pendingActions, setPendingActions] = useState<Set<string>>(new Set());
+  const [feedback, setFeedback] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -39,6 +43,16 @@ export default function DiscoverPeople() {
         console.error('Could not load traveler profiles', error);
         if (active) { setPeople([]); setLoading(false); }
         return;
+      }
+      const { data: blockedData, error: blockedError } = await supabase
+        .from('my_blocked_users')
+        .select('id, full_name')
+        .order('blocked_at', { ascending: false });
+      if (blockedError) {
+        console.error('Could not load blocked travelers', blockedError);
+        if (active) setFeedback('Blocked travelers could not be loaded.');
+      } else if (active) {
+        setBlockedPeople(blockedData ?? []);
       }
       const viewer = {
         budget: currentUser.budget,
@@ -64,14 +78,71 @@ export default function DiscoverPeople() {
           bio: profile.bio || 'This traveler has not added a bio yet.',
         };
       }).sort((a, b) => (b.compatibility ?? -1) - (a.compatibility ?? -1));
-      if (active) { setPeople(nextPeople); setLoading(false); }
+      const friendshipStates = await fetchFriendshipStates(nextPeople.map((candidate) => candidate.id));
+      if (active) {
+        setPeople(nextPeople);
+        setConnected(new Set(Object.entries(friendshipStates).filter(([, state]) => state !== 'NONE').map(([id]) => id)));
+        setLoading(false);
+      }
     };
     void loadProfiles();
     return () => { active = false; };
   }, [currentUser]);
 
   const person = people[currentIdx % Math.max(people.length, 1)];
-  const handleConnect = (id: string) => setConnected((previous) => new Set([...previous, id]));
+  const handleConnect = async (id: string) => {
+    if (connected.has(id) || pendingActions.has(id)) return;
+    setPendingActions((previous) => new Set([...previous, id]));
+    setFeedback('');
+    const { error } = await sendFriendRequest(id);
+    if (error) {
+      setFeedback(error.message || 'The connection request could not be sent.');
+    } else {
+      setConnected((previous) => new Set([...previous, id]));
+      setFeedback('Connection request sent.');
+    }
+    setPendingActions((previous) => {
+      const next = new Set(previous);
+      next.delete(id);
+      return next;
+    });
+  };
+  const handleBlock = async (id: string) => {
+    if (!supabase || pendingActions.has(id)) return;
+    setPendingActions((previous) => new Set([...previous, id]));
+    setFeedback('');
+    const { error } = await supabase.rpc('block_user', { p_user_id: id });
+    if (error) {
+      setFeedback(error.message || 'This traveler could not be blocked.');
+    } else {
+      const blocked = people.find((candidate) => candidate.id === id);
+      setPeople((previous) => previous.filter((candidate) => candidate.id !== id));
+      setBlockedPeople((previous) => [...previous, { id, full_name: blocked?.name ?? 'Traveler' }]);
+      setFeedback('Traveler blocked. They will no longer appear in discovery or direct requests.');
+    }
+    setPendingActions((previous) => {
+      const next = new Set(previous);
+      next.delete(id);
+      return next;
+    });
+  };
+  const handleUnblock = async (id: string) => {
+    if (!supabase || pendingActions.has(id)) return;
+    setPendingActions((previous) => new Set([...previous, id]));
+    setFeedback('');
+    const { error } = await supabase.rpc('unblock_user', { p_user_id: id });
+    if (error) {
+      setFeedback(error.message || 'This traveler could not be unblocked.');
+    } else {
+      setBlockedPeople((previous) => previous.filter((candidate) => candidate.id !== id));
+      setFeedback('Traveler unblocked. They may appear in discovery again.');
+    }
+    setPendingActions((previous) => {
+      const next = new Set(previous);
+      next.delete(id);
+      return next;
+    });
+  };
   const changePerson = () => setCurrentIdx((index) => (index + 1) % Math.max(people.length, 1));
   const photo = (profile: Person, className: string) => profile.img
     ? <img src={profile.img} alt={profile.name} className={className} />
@@ -80,6 +151,22 @@ export default function DiscoverPeople() {
   return (
     <div className="landing-shell pt-16 pb-24 md:pb-8 min-h-screen" style={{ background: '#FAFAFA' }}>
       <div className="max-w-7xl mx-auto px-4 md:px-6 py-8">
+        {feedback && <div role="status" className="mb-5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">{feedback}</div>}
+        {blockedPeople.length > 0 && (
+          <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-5">
+            <h2 className="mb-3 text-lg font-bold">Blocked travelers</h2>
+            <ul className="space-y-2">
+              {blockedPeople.map((blocked) => (
+                <li key={blocked.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span>{blocked.full_name || 'Traveler'}</span>
+                  <button type="button" className="rounded-lg border px-3 py-1.5 font-medium" disabled={pendingActions.has(blocked.id)} onClick={() => void handleUnblock(blocked.id)}>
+                    {pendingActions.has(blocked.id) ? 'Please wait…' : 'Unblock'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="font-bold text-3xl mb-2" style={{ letterSpacing: '-0.02em' }}>People You Should Travel With</h1>
@@ -114,12 +201,13 @@ export default function DiscoverPeople() {
                 <div className="p-5">
                   <p className="mb-4 text-sm leading-relaxed text-gray-700">{person.bio}</p>
                   <div className="mb-4 flex flex-wrap gap-2">{person.interests.map((interest) => <span key={interest} className="tag text-xs">{interest}</span>)}</div>
-                  <button className="btn-primary w-full justify-center py-3" onClick={() => handleConnect(person.id)}>{connected.has(person.id) ? '✓ Connection requested' : 'Connect'}</button>
+                  <button className="btn-primary w-full justify-center py-3" disabled={pendingActions.has(person.id)} onClick={() => void handleConnect(person.id)}>{pendingActions.has(person.id) ? 'Sending…' : connected.has(person.id) ? '✓ Connection requested' : 'Connect'}</button>
                   <button type="button" className="mt-3 w-full rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50" onClick={() => navigate(`/report?user=${encodeURIComponent(person.id)}`)}>Report profile</button>
+                  <button type="button" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" disabled={pendingActions.has(person.id)} onClick={() => void handleBlock(person.id)}>Block traveler</button>
                 </div>
               </div>
             </div>
-            <div className="mt-5 flex gap-4"><button className="h-12 w-12 rounded-full border bg-white text-xl" onClick={changePerson} aria-label="Skip traveler">×</button><button className="h-12 w-12 rounded-full bg-emerald-600 text-xl text-white" onClick={() => { handleConnect(person.id); changePerson(); }} aria-label="Connect with traveler">♥</button></div>
+            <div className="mt-5 flex gap-4"><button className="h-12 w-12 rounded-full border bg-white text-xl" onClick={changePerson} aria-label="Skip traveler">×</button><button className="h-12 w-12 rounded-full bg-emerald-600 text-xl text-white" onClick={() => { void handleConnect(person.id); changePerson(); }} aria-label="Connect with traveler">♥</button></div>
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -134,8 +222,9 @@ export default function DiscoverPeople() {
                   <div className="mb-3 flex items-center gap-2"><span className="tag text-xs">{candidate.personality}</span></div>
                   <p className="mb-3 line-clamp-2 text-xs leading-relaxed text-gray-600">{candidate.bio}</p>
                   <div className="mb-4 flex flex-wrap gap-1.5">{candidate.interests.slice(0, 4).map((interest) => <span key={interest} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{interest}</span>)}</div>
-                  <button className="w-full rounded-xl py-2.5 text-sm font-semibold" style={connected.has(candidate.id) ? { background: '#F0FDF4', color: '#059669', border: '1px solid #A7F3D0' } : { background: '#111111', color: 'white' }} onClick={() => handleConnect(candidate.id)}>{connected.has(candidate.id) ? '✓ Connection requested' : 'Connect →'}</button>
+                  <button className="w-full rounded-xl py-2.5 text-sm font-semibold" disabled={pendingActions.has(candidate.id)} style={connected.has(candidate.id) ? { background: '#F0FDF4', color: '#059669', border: '1px solid #A7F3D0' } : { background: '#111111', color: 'white' }} onClick={() => void handleConnect(candidate.id)}>{pendingActions.has(candidate.id) ? 'Sending…' : connected.has(candidate.id) ? '✓ Connection requested' : 'Connect →'}</button>
                   <button type="button" className="mt-3 w-full rounded-xl border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50" onClick={() => navigate(`/report?user=${encodeURIComponent(candidate.id)}`)}>Report profile</button>
+                  <button type="button" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" disabled={pendingActions.has(candidate.id)} onClick={() => void handleBlock(candidate.id)}>Block traveler</button>
                 </div>
               </div>
             ))}

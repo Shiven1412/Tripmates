@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCurrentUser } from '../lib/auth';
-import { createTrip, fetchTravelers, fetchTripsCreatedBy, type PublicTrip, type PublicTraveler } from '../lib/supabaseData';
+import {
+  createTrip,
+  fetchAgencyTripAllowance,
+  fetchIndividualTripAllowance,
+  fetchMyAgencyPublishers,
+  fetchTravelers,
+  fetchTripsCreatedBy,
+  type AgencyPublisher,
+  type PublicTrip,
+  type PublicTraveler,
+  type TripAllowance,
+} from '../lib/supabaseData';
 import { filterTripsByTab, type TripListTab } from '../lib/tripFilters';
 import { validateTripDraft } from '../lib/tripValidation';
 import { uploadImage } from '../lib/media';
@@ -95,7 +106,14 @@ const toTripPayload = (draft: TripDraft) => ({
 export default function CreateTrip() {
   const navigate = useNavigate();
   const currentUser = useCurrentUser();
-  const canManageTrips = currentUser?.role === 'TRAVEL_AGENT' || currentUser?.role === 'ADMIN';
+  const [agencyPublishers, setAgencyPublishers] = useState<AgencyPublisher[]>([]);
+  const [selectedPublisherAgencyId, setSelectedPublisherAgencyId] = useState('');
+  const [agencyLoadError, setAgencyLoadError] = useState('');
+  const [allowance, setAllowance] = useState<TripAllowance | null>(null);
+  const [allowanceError, setAllowanceError] = useState('');
+  const [allowanceLoading, setAllowanceLoading] = useState(false);
+  const approvedAgencies = agencyPublishers.filter((agency) => agency.status === 'APPROVED');
+  const canManageTrips = currentUser?.role === 'TRAVEL_AGENT' || approvedAgencies.length > 0;
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   const coverObjectUrlRef = useRef<string | null>(null);
   const [showComposer, setShowComposer] = useState(false);
@@ -116,6 +134,55 @@ export default function CreateTrip() {
   const [saveNotice, setSaveNotice] = useState('');
   const [accessNotice, setAccessNotice] = useState('');
   const [publishing, setPublishing] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentUser) {
+      setAgencyPublishers([]);
+      setSelectedPublisherAgencyId('');
+      setAgencyLoadError('');
+      return () => { active = false; };
+    }
+    void fetchMyAgencyPublishers().then((agencies) => {
+      if (!active) return;
+      setAgencyPublishers(agencies);
+      setAgencyLoadError('');
+      const approved = agencies.filter((agency) => agency.status === 'APPROVED');
+      setSelectedPublisherAgencyId((selected) => {
+        if (selected && approved.some((agency) => agency.id === selected)) return selected;
+        return currentUser.role === 'TRAVEL_AGENT' ? '' : approved[0]?.id ?? '';
+      });
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setAgencyLoadError(error instanceof Error ? error.message : 'Could not load approved agency publisher profiles.');
+    });
+    return () => { active = false; };
+  }, [currentUser?.id, currentUser?.role]);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentUser || (!selectedPublisherAgencyId && currentUser.role !== 'TRAVEL_AGENT')) {
+      setAllowance(null);
+      setAllowanceError('');
+      setAllowanceLoading(false);
+      return () => { active = false; };
+    }
+    setAllowanceLoading(true);
+    setAllowanceError('');
+    const request = selectedPublisherAgencyId
+      ? fetchAgencyTripAllowance(selectedPublisherAgencyId)
+      : fetchIndividualTripAllowance();
+    void request.then((value) => {
+      if (active) setAllowance(value);
+    }).catch((error: unknown) => {
+      if (!active) return;
+      setAllowance(null);
+      setAllowanceError(error instanceof Error ? error.message : 'Could not load publishing allowance.');
+    }).finally(() => {
+      if (active) setAllowanceLoading(false);
+    });
+    return () => { active = false; };
+  }, [currentUser?.id, currentUser?.role, selectedPublisherAgencyId]);
 
   useEffect(() => () => {
     if (coverObjectUrlRef.current) URL.revokeObjectURL(coverObjectUrlRef.current);
@@ -150,13 +217,14 @@ export default function CreateTrip() {
 
   const startNewTrip = () => {
     if (!canManageTrips) {
-      setAccessNotice('Trip creation is restricted to accounts explicitly granted organizer approval by a platform administrator.');
+      setAccessNotice('Trip creation requires an approved individual organizer account or an approved agency representative.');
       return;
     }
     setAccessNotice('');
     if (coverObjectUrlRef.current) URL.revokeObjectURL(coverObjectUrlRef.current);
     coverObjectUrlRef.current = null;
     setDraft(defaultDraft);
+    if (currentUser?.role !== 'TRAVEL_AGENT') setSelectedPublisherAgencyId(approvedAgencies[0]?.id ?? '');
     setCoverPreview('');
     setEditingTripId(null);
     setStep(0);
@@ -167,6 +235,7 @@ export default function CreateTrip() {
 
   const editDraft = (trip: PublicTrip) => {
     setEditingTripId(trip.id);
+    setSelectedPublisherAgencyId(trip.publisher_agency_id ?? '');
     setDraft({
       ...defaultDraft,
       title: trip.title || '',
@@ -217,6 +286,7 @@ export default function CreateTrip() {
         ...toTripPayload(draft),
         tripId: editingTripId ?? undefined,
         status: 'DRAFT',
+        publisherAgencyId: selectedPublisherAgencyId || null,
       });
       if (result.error) throw result.error;
       if (!result.trip) throw new Error('The draft was not saved.');
@@ -602,8 +672,9 @@ export default function CreateTrip() {
               <button onClick={startNewTrip} disabled={!canManageTrips} title={!canManageTrips ? 'Approved organizers only' : undefined} className="btn-primary py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50">+ Create Adventure</button>
             </div>
           </div>
-          {!canManageTrips && <p role="status" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Trip creation requires administrator approval. <button type="button" onClick={() => navigate('/organizer-application')} className="font-semibold underline">Apply for organizer access</button></p>}
+          {!canManageTrips && <p role="status" className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Trip publishing is available after manual organiser or agency approval. <button type="button" onClick={() => navigate('/organizer-application')} className="font-semibold underline">Apply as an individual organiser</button> <span className="px-1">or</span><button type="button" onClick={() => navigate('/agency-application')} className="font-semibold underline">register an agency</button></p>}
           {accessNotice && <p role="alert" className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{accessNotice}</p>}
+          {agencyLoadError && <p role="alert" className="mb-6 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">Could not load agency publisher options: {agencyLoadError}</p>}
 
           <div className="mb-8 flex flex-wrap gap-2">
             {(['All trips', 'Upcoming', 'Drafts', 'Past'] as TripListTab[]).map((tab) => (
@@ -643,7 +714,8 @@ export default function CreateTrip() {
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-2xl">✈️</div>
                 </div>
                 <div className="space-y-3 text-sm text-slate-600">
-                  <div className="flex items-center justify-between"><span>Trips published</span><strong className="text-slate-900">{myTrips.filter((trip) => trip.status !== 'DRAFT').length}</strong></div>
+                  <div className="flex items-center justify-between"><span>Trip records</span><strong className="text-slate-900">{myTrips.length}</strong></div>
+                  {allowance && <div className="flex items-center justify-between"><span>Annual allowance</span><strong className="text-slate-900">{allowance.published_count}/{allowance.publication_limit}</strong></div>}
                 </div>
               </div>
 
@@ -723,6 +795,25 @@ export default function CreateTrip() {
                   </div>
                 </div>
 
+                <section className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <label className="block text-sm font-semibold text-slate-800">
+                    Publish as
+                    <select value={selectedPublisherAgencyId} onChange={(event) => setSelectedPublisherAgencyId(event.target.value)} disabled={publishing} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal">
+                      {currentUser?.role === 'TRAVEL_AGENT' && <option value="">Individual organiser</option>}
+                      {approvedAgencies.map((agency) => <option key={agency.id} value={agency.id}>{agency.display_name} (agency)</option>)}
+                    </select>
+                  </label>
+                  {allowanceLoading && <p className="mt-3 text-sm text-slate-500">Checking publishing allowance…</p>}
+                  {allowanceError && <p role="alert" className="mt-3 text-sm text-rose-700">Could not verify publishing allowance: {allowanceError}</p>}
+                  {allowance && (
+                    <p className={`mt-3 text-sm ${allowance.remaining > 0 ? 'text-slate-600' : 'font-medium text-amber-900'}`}>
+                      {selectedPublisherAgencyId ? 'Agency beta trips' : 'Free individual trips'}: {allowance.remaining} of {allowance.publication_limit} remaining in {allowance.calendar_year}.
+                      {allowance.remaining === 0 && ' Your publishing allowance is used. Subscription upgrades are coming soon; drafts remain available.'}
+                    </p>
+                  )}
+                  {agencyLoadError && <p role="alert" className="mt-3 text-sm text-rose-700">Agency options could not be verified: {agencyLoadError}</p>}
+                </section>
+
                 {renderStep()}
 
                 {showTravelerPanel && (
@@ -750,7 +841,7 @@ export default function CreateTrip() {
                   {saveNotice && <p role="status" className="basis-full text-sm text-emerald-700">{saveNotice}</p>}
                   <button onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0 || publishing} className="btn-outline flex-1 disabled:cursor-not-allowed disabled:opacity-40">Back</button>
                   <button type="button" onClick={() => void saveDraft(true)} disabled={publishing} className="btn-outline flex-1 disabled:opacity-40">Save draft & exit</button>
-                  <button type="button" disabled={publishing || coverUploading} onClick={async () => {
+                  <button type="button" onClick={async () => {
                     setPublishError('');
                     if (step < wizardSteps.length - 1) {
                       setStep((s) => s + 1);
@@ -784,6 +875,7 @@ export default function CreateTrip() {
                         ...toTripPayload(draft),
                         tripId: editingTripId ?? undefined,
                         status: 'OPEN',
+                        publisherAgencyId: selectedPublisherAgencyId || null,
                       });
                       if (result.error) throw result.error;
                       if (!result.trip) throw new Error('The trip was not published.');
@@ -805,8 +897,8 @@ export default function CreateTrip() {
                     } finally {
                       setPublishing(false);
                     }
-                  }} className="btn-primary flex-1 justify-center disabled:opacity-50">
-                    {publishing ? 'Publishing…' : step === wizardSteps.length - 1 ? 'Publish Trip' : 'Continue'}
+                  }} disabled={publishing || coverUploading || (step === wizardSteps.length - 1 && allowance?.remaining === 0)} className="btn-primary flex-1 justify-center disabled:opacity-50">
+                    {publishing ? 'Publishing…' : step === wizardSteps.length - 1 && allowance?.remaining === 0 ? 'Allowance used' : step === wizardSteps.length - 1 ? 'Publish Trip' : 'Continue'}
                   </button>
                 </div>
               </main>

@@ -56,6 +56,7 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
   const availableServiceItems = [
     ...serviceNavItems,
     ...(user?.role === 'USER' ? [{ label: 'Apply to organize', to: '/organizer-application', icon: '🧭' }] : []),
+    ...(user && user.role !== 'ADMIN' ? [{ label: 'Register a travel agency', to: '/agency-application', icon: '🏢' }] : []),
     ...(user?.role === 'TRAVEL_AGENT' ? [{ label: 'Creator plans', to: '/creator-subscription', icon: '💳' }] : []),
   ];
 

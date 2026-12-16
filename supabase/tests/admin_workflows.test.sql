@@ -1,6 +1,6 @@
 begin;
 
-select plan(21);
+select plan(25);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -13,6 +13,16 @@ on conflict (id) do nothing;
 
 update public.profiles set role = 'ADMIN' where id = '00000000-0000-4000-8000-000000000001';
 update public.profiles set role = 'TRAVEL_AGENT' where id = '00000000-0000-4000-8000-000000000002';
+insert into public.organizer_applications (
+  user_id, applicant_name, contact_email, organization_name, experience, status
+) values (
+  '00000000-0000-4000-8000-000000000002',
+  'Organizer Fixture',
+  'organizer-fixture@example.invalid',
+  'Fixture Organizers',
+  'This fixture has sufficient organizer experience for publishing tests.',
+  'APPROVED'
+);
 insert into public.creator_subscription_plans (
   id, plan_code, name, price_amount, currency, duration_days, publication_limit, active
 ) values (
@@ -135,22 +145,45 @@ select is(
   'the publication is recorded in the ledger'
 );
 set local role authenticated;
-select throws_ok(
+select lives_ok(
   $$insert into public.trips (id, created_by, title, destination, status, visibility)
     values ('00000000-0000-4000-8000-000000000013', auth.uid(), 'Second public trip', 'Test destination', 'OPEN', 'PUBLIC')$$,
+  'an approved organizer can publish a second trip in the calendar year'
+);
+select lives_ok(
+  $$insert into public.trips (id, created_by, title, destination, status, visibility)
+    values ('00000000-0000-4000-8000-000000000017', auth.uid(), 'Third public trip', 'Test destination', 'OPEN', 'PUBLIC')$$,
+  'an approved organizer can publish a third trip in the calendar year'
+);
+select throws_ok(
+  $$insert into public.trips (id, created_by, title, destination, status, visibility)
+    values ('00000000-0000-4000-8000-000000000018', auth.uid(), 'Fourth public trip attempt', 'Test destination', 'OPEN', 'PUBLIC')$$,
   'P0001',
-  'Free creators may publish one trip in a rolling 12-month period. Drafts and edits do not use this allowance.',
-  'a second free publication is denied'
+  'Your three free trips for this calendar year have been used. Subscription upgrades are coming soon; drafts remain available.',
+  'the fourth free publication is denied'
 );
 select lives_ok(
   $$update public.trips set status = 'ARCHIVED' where id = '00000000-0000-4000-8000-000000000012'$$,
   'archiving a published trip preserves its ledger event'
 );
-select throws_ok(
+select lives_ok(
   $$update public.trips set status = 'OPEN' where id = '00000000-0000-4000-8000-000000000012'$$,
+  're-publishing the same trip does not consume another unique-trip allowance'
+);
+reset role;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
+set local role authenticated;
+select lives_ok(
+  $$delete from public.trips where id = '00000000-0000-4000-8000-000000000012'$$,
+  'an organizer can delete a published trip'
+);
+select throws_ok(
+  $$insert into public.trips (id, created_by, title, destination, status, visibility)
+    values ('00000000-0000-4000-8000-000000000019', auth.uid(), 'Post-deletion publication', 'Test destination', 'OPEN', 'PUBLIC')$$,
   'P0001',
-  'Free creators may publish one trip in a rolling 12-month period. Drafts and edits do not use this allowance.',
-  'archiving and republishing cannot bypass the allowance'
+  'Your three free trips for this calendar year have been used. Subscription upgrades are coming soon; drafts remain available.',
+  'deleting a published trip does not reset the annual allowance'
 );
 reset role;
 
@@ -160,10 +193,12 @@ where creator_id = '00000000-0000-4000-8000-000000000002'
   and subscription_id is null;
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 set local role authenticated;
-select lives_ok(
+select throws_ok(
   $$insert into public.trips (id, created_by, title, destination, status, visibility)
     values ('00000000-0000-4000-8000-000000000014', auth.uid(), 'Rolling window trip', 'Test destination', 'OPEN', 'PUBLIC')$$,
-  'a free publication becomes available after the rolling 12-month window'
+  'P0001',
+  'Your three free trips for this calendar year have been used. Subscription upgrades are coming soon; drafts remain available.',
+  'moving ledger timestamps cannot bypass the calendar-year usage counter'
 );
 reset role;
 
@@ -179,21 +214,25 @@ insert into public.creator_subscriptions (
 );
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000002', true);
 set local role authenticated;
-select lives_ok(
+select throws_ok(
   $$insert into public.trips (id, created_by, title, destination, status, visibility)
     values ('00000000-0000-4000-8000-000000000015', auth.uid(), 'Paid publication one', 'Test destination', 'OPEN', 'PUBLIC')$$,
-  'active paid subscription allows a publication'
+  'P0001',
+  'Your three free trips for this calendar year have been used. Subscription upgrades are coming soon; drafts remain available.',
+  'an existing subscription record does not activate beta billing'
 );
-select lives_ok(
+select throws_ok(
   $$insert into public.trips (id, created_by, title, destination, status, visibility)
     values ('00000000-0000-4000-8000-000000000016', auth.uid(), 'Paid publication two', 'Test destination', 'OPEN', 'PUBLIC')$$,
-  'active unlimited plan permits multiple publications'
+  'P0001',
+  'Your three free trips for this calendar year have been used. Subscription upgrades are coming soon; drafts remain available.',
+  'subscription records do not bypass the beta annual limit'
 );
 reset role;
 select is(
   (select count(*)::integer from public.creator_publication_ledger where subscription_id = '00000000-0000-4000-8000-000000000032'),
-  2,
-  'paid publications are tied to the active subscription'
+  0,
+  'beta publications are not charged to subscription entitlements'
 );
 
 select * from finish();

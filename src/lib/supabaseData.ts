@@ -14,6 +14,7 @@ export type AppTrip = {
   created_by?: string;
   status?: string;
   visibility?: string;
+  publisher_agency_id?: string | null;
   trip_type?: string | null;
   max_members?: number;
   cover_image?: string | null;
@@ -39,6 +40,56 @@ export type PublicTrip = AppTrip & {
   creator_name: string;
   member_count: number;
 };
+
+export type AgencyPublisher = {
+  id: string;
+  display_name: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+};
+
+export type TripAllowance = {
+  calendar_year: number;
+  published_count: number;
+  publication_limit: number;
+  remaining: number;
+};
+
+export async function fetchMyAgencyPublishers(): Promise<AgencyPublisher[]> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error('Sign in to load agency profiles.');
+
+  const { data, error } = await supabase
+    .from('agency_representatives')
+    .select('agency_id, agency_profiles!inner(id, display_name, status)')
+    .eq('user_id', authData.user.id)
+    .eq('active', true);
+  if (error) throw error;
+  return (data ?? []).flatMap((row) => {
+    const relation = row.agency_profiles;
+    const agency = Array.isArray(relation) ? relation[0] : relation;
+    return agency ? [agency as AgencyPublisher] : [];
+  });
+}
+
+export async function fetchIndividualTripAllowance(): Promise<TripAllowance> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('get_individual_trip_allowance');
+  if (error) throw error;
+  const allowance = (data as TripAllowance[] | null)?.[0];
+  if (!allowance) throw new Error('The individual publishing allowance was not returned.');
+  return allowance;
+}
+
+export async function fetchAgencyTripAllowance(agencyId: string): Promise<TripAllowance> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('get_agency_trip_allowance', { p_agency_id: agencyId });
+  if (error) throw error;
+  const allowance = (data as TripAllowance[] | null)?.[0];
+  if (!allowance) throw new Error('The agency publishing allowance was not returned.');
+  return allowance;
+}
 
 export async function fetchPublishedTrips(): Promise<PublicTrip[]> {
   if (!supabase) return [];
@@ -798,6 +849,7 @@ export async function fetchMyTrips(): Promise<UserTripGroup[]> {
 
 export async function createTrip(draft: {
   tripId?: string;
+  publisherAgencyId?: string | null;
   status?: 'DRAFT' | 'OPEN';
   title: string;
   shortDescription: string;
@@ -857,6 +909,7 @@ export async function createTrip(draft: {
     drinking_friendly: Boolean(draft.drinkingFriendly),
     food_preference: draft.foodPreference || 'Any',
     created_by: authData.user.id,
+    publisher_agency_id: draft.publisherAgencyId ?? null,
   };
 
   const { data, error } = draft.tripId
