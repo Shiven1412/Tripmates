@@ -178,6 +178,9 @@ export type PublicTraveler = {
   avatar_url: string | null;
   lifestyle: Record<string, string> | null;
   identity_verified: boolean | null;
+  role: 'USER' | 'TRAVEL_AGENT' | 'ADMIN';
+  account_type: 'USER' | 'AGENCY';
+  travel_prompts: Record<string, string> | null;
 };
 
 export type FriendshipState = 'NONE' | 'SENT' | 'RECEIVED' | 'FRIENDS';
@@ -185,7 +188,7 @@ export type FriendshipState = 'NONE' | 'SENT' | 'RECEIVED' | 'FRIENDS';
 export async function fetchTravelers(): Promise<PublicTraveler[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.from('public_profiles')
-    .select('id, full_name, age, city, bio, travel_personality, interests, avatar_url, lifestyle, identity_verified')
+    .select('id, full_name, age, city, bio, travel_personality, interests, avatar_url, lifestyle, identity_verified, role, account_type, travel_prompts')
     .order('full_name');
   if (error) {
     console.error('Failed to load travelers', error);
@@ -195,6 +198,11 @@ export async function fetchTravelers(): Promise<PublicTraveler[]> {
     ...profile,
     lifestyle: profile.lifestyle && typeof profile.lifestyle === 'object' ? (profile.lifestyle as Record<string, string>) : null,
     identity_verified: Boolean(profile.identity_verified),
+    role: profile.role === 'TRAVEL_AGENT' ? 'TRAVEL_AGENT' : profile.role === 'ADMIN' ? 'ADMIN' : 'USER',
+    account_type: profile.account_type === 'AGENCY' ? 'AGENCY' : 'USER',
+    travel_prompts: profile.travel_prompts && typeof profile.travel_prompts === 'object' && !Array.isArray(profile.travel_prompts)
+      ? profile.travel_prompts as Record<string, string>
+      : null,
   })) as PublicTraveler[];
 }
 

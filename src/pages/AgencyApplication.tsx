@@ -286,7 +286,7 @@ export default function AgencyApplication() {
                 {agency.reviewer_note && <p className="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Administrator note: {agency.reviewer_note}</p>}
                 {agency.status === 'PENDING' && <p className="mt-3 text-sm text-slate-600">Your documents are private and waiting for manual administrator review.</p>}
                 {agency.status === 'NEEDS_INFORMATION' && <p className="mt-3 text-sm text-sky-800">Please update the information requested by the administrator and resubmit below.</p>}
-                {agency.status === 'APPROVED' && <p className="mt-3 text-sm text-emerald-800">Agency publishing is enabled within the beta allowance. No subscription payments are collected.</p>}
+                {agency.status === 'APPROVED' && <div className="mt-3 space-y-2"><p className="text-sm text-emerald-800">Agency publishing is enabled within the beta allowance. No subscription payments are collected.</p><Link to={`/agencies/${agency.id}`} className="inline-flex rounded-full border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">View public agency profile &amp; reviews</Link></div>}
                 {agency.status === 'SUSPENDED' && <p className="mt-3 text-sm text-rose-800">Agency publishing is paused. Contact support if you believe this is an error.</p>}
               </section>
             )}

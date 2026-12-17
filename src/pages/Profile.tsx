@@ -5,6 +5,13 @@ import { uploadImage } from '../lib/media';
 import { supabase } from '../lib/supabase';
 
 const INTEREST_OPTIONS = ['Trekking', 'Camping', 'Road Trips', 'Food Tours', 'Luxury Travel', 'Photography', 'Adventure Sports', 'Sightseeing', 'Scuba Diving', 'Yoga Retreats', 'Music Festivals', 'Nightlife'];
+const travelPromptLabels: Record<string, string> = {
+  ideal_weekend: 'My ideal weekend trip is…',
+  bucket_list: 'A destination on my bucket list…',
+  travel_personality: 'My travel personality…',
+  travel_companion: 'The kind of travel companion I am…',
+  never_without: 'One thing I never travel without…',
+};
 type ProfileForm = {
   fullName: string;
   age: number;
@@ -16,6 +23,7 @@ type ProfileForm = {
   budget: string;
   groupPreference: string;
   upiId: string;
+  travelPrompts: Record<string, string>;
 };
 
 type ProfileStory = { id: string; body: string; location: string | null; image_url: string | null; created_at: string };
@@ -32,6 +40,7 @@ function profileFormFrom(user: ReturnType<typeof useCurrentUser> | null | undefi
     budget: user?.budget ?? '',
     groupPreference: user?.groupPreference ?? '',
     upiId: user?.upiId ?? '',
+    travelPrompts: user?.travelPrompts ?? {},
   };
 }
 
@@ -102,6 +111,9 @@ export default function Profile() {
           budget: profile.budget || user.budget || '',
           groupPreference: profile.group_preference || user.groupPreference || '',
           upiId: user.upiId || profile.upi_id || '',
+          travelPrompts: profile.travel_prompts && typeof profile.travel_prompts === 'object'
+            ? profile.travel_prompts as Record<string, string>
+            : user.travelPrompts ?? {},
         };
         setForm(updated);
         setName(updated.fullName || 'TripMate');
@@ -132,6 +144,7 @@ export default function Profile() {
       budget: form.budget,
       groupPreference: form.groupPreference,
       upiId: form.upiId.trim(),
+      travelPrompts: form.travelPrompts,
     });
     setSaving(false);
     if (!updated) {
@@ -321,6 +334,25 @@ export default function Profile() {
             <label className="text-sm font-medium">UPI ID<input value={form.upiId} onChange={(event) => setForm({ ...form, upiId: event.target.value })} placeholder="name@bank" className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" /></label>
           </div>
           <label className="mt-4 block text-sm font-medium">About<textarea rows={4} value={form.bio} onChange={(event) => setForm({ ...form, bio: event.target.value })} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" /></label>
+          <div className="mt-5">
+            <h3 className="mb-3 text-sm font-bold">Travel prompts</h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              {[
+                ['ideal_weekend', 'My ideal weekend trip is…'],
+                ['bucket_list', 'A destination on my bucket list…'],
+                ['travel_personality', 'My travel personality…'],
+                ['travel_companion', 'The kind of travel companion I am…'],
+                ['never_without', 'One thing I never travel without…'],
+              ].map(([key, prompt]) => (
+                <label key={key} className="text-sm font-medium">
+                  {prompt}
+                  <textarea rows={2} maxLength={240} value={form.travelPrompts[key] ?? ''}
+                    onChange={(event) => setForm((current) => ({ ...current, travelPrompts: { ...current.travelPrompts, [key]: event.target.value } }))}
+                    className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" />
+                </label>
+              ))}
+            </div>
+          </div>
           <div className="mt-5"><div className="mb-3 text-sm font-medium">Interests</div><div className="flex flex-wrap gap-2">{INTEREST_OPTIONS.map((interest) => <button key={interest} type="button" onClick={() => toggleInterest(interest)} className={`rounded-full border px-3 py-2 text-sm ${form.interests.includes(interest) ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-600'}`}>{interest}</button>)}</div></div>
           <div className="mt-6 flex justify-end"><button disabled={saving} className="btn-primary px-5 py-3 text-sm disabled:opacity-50" onClick={() => void save()}>{saving ? 'Saving…' : 'Save changes'}</button></div>
         </section>}
@@ -329,6 +361,19 @@ export default function Profile() {
           <section className="rounded-2xl border border-slate-200 bg-white p-6"><h2 className="mb-4 font-bold">About</h2><p className="text-sm leading-relaxed text-slate-600">{form.bio || 'No profile summary added yet.'}</p></section>
           <section className="rounded-2xl border border-slate-200 bg-white p-6"><h2 className="mb-4 font-bold">Travel preferences</h2><div className="space-y-2 text-sm"><p>Budget: <span className="font-medium">{form.budget || 'Not set'}</span></p>{Object.entries(form.lifestyle).filter(([, value]) => Boolean(value)).map(([key, value]) => <p key={key} className="capitalize">{key}: <span className="font-medium">{value}</span></p>)}</div></section>
           <section className="rounded-2xl border border-slate-200 bg-white p-6 md:col-span-2"><h2 className="mb-4 font-bold">Interests</h2><div className="flex flex-wrap gap-2">{form.interests.length ? form.interests.map((interest) => <span key={interest} className="tag">{interest}</span>) : <span className="text-sm text-slate-500">No interests added yet.</span>}</div></section>
+          {Object.entries(form.travelPrompts).filter(([, answer]) => answer.trim()).length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 md:col-span-2">
+              <h2 className="mb-4 font-bold">A little more about my travels</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {Object.entries(form.travelPrompts).filter(([, answer]) => answer.trim()).map(([key, answer]) => (
+                  <div key={key} className="rounded-xl bg-slate-50 p-4">
+                    <div className="text-xs font-semibold text-slate-500">{travelPromptLabels[key] ?? 'My travel prompt'}</div>
+                    <p className="mt-2 text-sm leading-relaxed text-slate-800">{answer}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </div>

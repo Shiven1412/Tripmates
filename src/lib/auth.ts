@@ -25,6 +25,7 @@ export type AppUser = {
   profileVisibility?: 'PUBLIC' | 'FRIENDS_ONLY' | 'PRIVATE';
   identityVerified?: boolean;
   accountType?: 'USER' | 'AGENCY';
+  travelPrompts?: Record<string, string>;
 };
 
 const AUTH_CHANGE_EVENT = 'tripmates-auth-change';
@@ -80,6 +81,9 @@ function normalizeProfile(
       : 'PUBLIC',
     identityVerified: profileIdentityVerified(profile),
     accountType: profile?.account_type === 'AGENCY' ? 'AGENCY' : 'USER',
+    travelPrompts: profile?.travel_prompts && typeof profile.travel_prompts === 'object' && !Array.isArray(profile.travel_prompts)
+      ? Object.fromEntries(Object.entries(profile.travel_prompts).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+      : {},
   };
 }
 
@@ -88,7 +92,7 @@ async function loadAuthenticatedUser(authUser: SupabaseUser): Promise<AppUser> {
 
   const { data, error } = await supabase
     .from('profiles')
-      .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified, account_type')
+      .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified, account_type, travel_prompts')
     .eq('id', authUser.id)
     .maybeSingle();
 
@@ -237,6 +241,7 @@ export async function updateCurrentUserProfile(profile: Partial<AppUser>) {
     budget: profile.budget ?? current.budget ?? null,
     group_preference: profile.groupPreference ?? current.groupPreference ?? null,
     lifestyle: profile.lifestyle ?? current.lifestyle ?? {},
+    travel_prompts: profile.travelPrompts ?? current.travelPrompts ?? {},
     profile_visibility: profile.profileVisibility ?? current.profileVisibility ?? 'PUBLIC',
     onboarding_complete: profile.onboardingComplete ?? current.onboardingComplete,
     updated_at: new Date().toISOString(),
@@ -245,7 +250,7 @@ export async function updateCurrentUserProfile(profile: Partial<AppUser>) {
   const { data, error } = await supabase
     .from('profiles')
     .upsert({ id: authData.user.id, email: authData.user.email ?? '', ...payload }, { onConflict: 'id' })
-    .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified, account_type')
+    .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified, account_type, travel_prompts')
     .single();
 
   if (error) throw error;

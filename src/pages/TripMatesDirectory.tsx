@@ -1,162 +1,295 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
+import ReviewsRatings from '../components/ReviewsRatings';
 import { useCurrentUser } from '../lib/auth';
-import { fetchFriendshipStates, fetchTravelers, fetchTripsCreatedBy, respondToIncomingFriendRequest, sendFriendRequest, type FriendshipState, type PublicTraveler, type PublicTrip } from '../lib/supabaseData';
+import { supabase } from '../lib/supabase';
+import { fetchFriendshipStates, respondToIncomingFriendRequest, sendFriendRequest, type FriendshipState, type PublicTraveler } from '../lib/supabaseData';
+
+type ProfileTab = 'about' | 'reviews';
+
+const promptLabels: Record<string, string> = {
+  ideal_weekend: 'My ideal weekend trip is…',
+  bucket_list: 'A destination on my bucket list…',
+  travel_personality: 'My travel personality…',
+  travel_companion: 'The kind of travel companion I am…',
+  never_without: 'One thing I never travel without…',
+};
+
+function photo(person: PublicTraveler, className: string) {
+  return person.avatar_url
+    ? <img src={person.avatar_url} alt={`${person.full_name}'s profile`} className={className} />
+    : <div aria-label={`${person.full_name}'s profile photo placeholder`} className={`${className} flex items-center justify-center bg-gradient-to-br from-emerald-100 to-teal-200 text-5xl font-black text-[#07352F]`}>{person.full_name.charAt(0).toUpperCase()}</div>;
+}
 
 export default function TripMatesDirectory() {
   const navigate = useNavigate();
   const currentUser = useCurrentUser();
   const [travelers, setTravelers] = useState<PublicTraveler[]>([]);
   const [friendships, setFriendships] = useState<Record<string, FriendshipState>>({});
-  const [profileTrips, setProfileTrips] = useState<PublicTrip[]>([]);
   const [selected, setSelected] = useState<PublicTraveler | null>(null);
+  const [activeTab, setActiveTab] = useState<ProfileTab>('about');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
-  const [tripListError, setTripListError] = useState('');
-  const [profileTripsError, setProfileTripsError] = useState('');
+  const [city, setCity] = useState('');
+  const [travelStyle, setTravelStyle] = useState('');
+  const [interest, setInterest] = useState('');
+  const [minimumAge, setMinimumAge] = useState('');
+  const [maximumAge, setMaximumAge] = useState('');
+  const [identityVerifiedOnly, setIdentityVerifiedOnly] = useState(false);
+  const [organizerOnly, setOrganizerOnly] = useState(false);
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
     const load = async () => {
-      if (!currentUser) { setLoading(false); return; }
-      const people = (await fetchTravelers()).filter((person) => person.id !== currentUser.id);
-      const [states, ownTrips] = await Promise.all([
-        fetchFriendshipStates(people.map((person) => person.id)),
-        fetchTripsCreatedBy(currentUser.id),
+      if (!supabase || !currentUser) {
+        setError('Sign in to discover TripMates.');
+        setLoading(false);
+        return;
+      }
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) throw authError ?? new Error('Your session expired. Sign in again.');
+      const [profilesResult, blockedResult] = await Promise.all([
+        supabase.from('public_profiles')
+          .select('id, full_name, age, city, bio, travel_personality, interests, avatar_url, lifestyle, identity_verified, role, account_type, travel_prompts')
+          .neq('id', authData.user.id)
+          .order('full_name'),
+        supabase.from('my_blocked_users').select('id'),
       ]);
+      if (profilesResult.error) throw profilesResult.error;
+      if (blockedResult.error) throw blockedResult.error;
+      const blocked = new Set((blockedResult.data ?? []).map((row) => row.id as string));
+      const people = ((profilesResult.data ?? []).filter((profile) => profile.account_type !== 'AGENCY') as PublicTraveler[])
+        .filter((person) => !blocked.has(person.id));
+      const states = await fetchFriendshipStates(people.map((person) => person.id));
       if (!active) return;
       setTravelers(people);
+      setBlockedIds(blocked);
       setFriendships(states);
-      setProfileTrips(ownTrips);
-      setSelected((existing) => people.find((person) => person.id === existing?.id) ?? null);
+      setSelected((previous) => people.find((person) => person.id === previous?.id) ?? null);
       setLoading(false);
     };
-    void load().catch((error: unknown) => {
+    void load().catch((loadError: unknown) => {
       if (!active) return;
-      setTripListError(error instanceof Error ? error.message : 'Could not load directory data.');
+      setError(loadError instanceof Error ? loadError.message : 'Could not load TripMates.');
       setLoading(false);
     });
     return () => { active = false; };
   }, [currentUser]);
 
   useEffect(() => {
-    const dismissOnEscape = (event: KeyboardEvent) => {
+    if (!selected) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setSelected(null);
     };
-    document.addEventListener('keydown', dismissOnEscape);
-    return () => {
-      document.removeEventListener('keydown', dismissOnEscape);
-    };
-  }, []);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [selected]);
 
-  useEffect(() => {
-    let active = true;
-    if (!selected) { setProfileTrips([]); setProfileTripsError(''); return; }
-    setProfileTripsError('');
-    void fetchTripsCreatedBy(selected.id).then((trips) => { if (active) setProfileTrips(trips); }).catch((error: unknown) => {
-      if (active) setProfileTripsError(error instanceof Error ? error.message : 'Could not load public trips.');
+  const filtered = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    const min = Number(minimumAge);
+    const max = Number(maximumAge);
+    return travelers.filter((person) => {
+      const interests = person.interests ?? [];
+      if (city && !(person.city ?? '').toLocaleLowerCase().includes(city.toLocaleLowerCase())) return false;
+      if (travelStyle && person.travel_personality !== travelStyle) return false;
+      if (interest && !interests.includes(interest)) return false;
+      if (identityVerifiedOnly && !person.identity_verified) return false;
+      if (organizerOnly && person.role !== 'TRAVEL_AGENT') return false;
+      if (minimumAge && (person.age === null || person.age < min)) return false;
+      if (maximumAge && (person.age === null || person.age > max)) return false;
+      const promptText = Object.values(person.travel_prompts ?? {}).join(' ');
+      const searchable = `${person.full_name} ${person.city ?? ''} ${person.travel_personality ?? ''} ${person.bio ?? ''} ${interests.join(' ')} ${promptText}`.toLocaleLowerCase();
+      return !query || searchable.includes(query);
     });
-    return () => { active = false; };
-  }, [selected?.id]);
+  }, [travelers, search, city, travelStyle, interest, minimumAge, maximumAge, identityVerifiedOnly, organizerOnly]);
 
-  const filtered = travelers.filter((person) => `${person.full_name} ${person.city ?? ''} ${person.travel_personality ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
-  const actOnRequest = async (person: PublicTraveler, accept: boolean) => {
+  const styles = [...new Set(travelers.map((person) => person.travel_personality).filter((value): value is string => Boolean(value)))].sort();
+  const interests = [...new Set(travelers.flatMap((person) => person.interests ?? []))].sort();
+  const sharedInterests = selected?.interests?.filter((item) => currentUser?.interests?.includes(item)) ?? [];
+  const prompt = selected && Object.entries(selected.travel_prompts ?? {}).find(([, answer]) => answer.trim());
+
+  const actOnRequest = async (person: PublicTraveler, accept = true) => {
+    if (busy) return;
     setBusy(true);
-    const state = friendships[person.id];
+    setError('');
+    setNotice('');
+    const state = friendships[person.id] ?? 'NONE';
     const result = state === 'RECEIVED'
       ? await respondToIncomingFriendRequest(person.id, accept)
       : await sendFriendRequest(person.id);
     setBusy(false);
-    if (result.error) { window.alert(result.error.message || 'Could not update friend request.'); return; }
+    if (result.error) {
+      setError(result.error.message || 'Could not update the travel connection request.');
+      return;
+    }
     setFriendships((previous) => ({ ...previous, [person.id]: state === 'RECEIVED' ? (accept ? 'FRIENDS' : 'NONE') : 'SENT' }));
+    setNotice(state === 'RECEIVED' ? (accept ? `You and ${person.full_name} are connected.` : 'Request declined.') : 'Travel connection request sent.');
   };
 
-  const photo = (person: PublicTraveler, size = 'h-14 w-14') => person.avatar_url
-    ? <img src={person.avatar_url} alt={person.full_name} className={`${size} rounded-full object-cover`} />
-    : <div className={`${size} flex items-center justify-center rounded-full bg-emerald-100 text-xl font-bold text-emerald-800`}>{person.full_name.charAt(0).toUpperCase()}</div>;
-
-  const travelerMeta = (person: PublicTraveler) => {
-    const meta = [
-      person.age ? `${person.age}y` : 'Age n/a',
-      person.city || 'City n/a',
-      person.travel_personality || 'Traveler',
-    ];
-    return meta;
+  const blockPerson = async (person: PublicTraveler) => {
+    if (!supabase || busy) return;
+    setBusy(true);
+    setError('');
+    const { error: blockError } = await supabase.rpc('block_user', { p_user_id: person.id });
+    setBusy(false);
+    if (blockError) {
+      setError(`Could not block traveler: ${blockError.message}`);
+      return;
+    }
+    setTravelers((current) => current.filter((candidate) => candidate.id !== person.id));
+    setBlockedIds((current) => new Set(current).add(person.id));
+    setSelected(null);
+    setNotice('Traveler blocked. They will no longer appear in this discovery list.');
   };
 
-  const lifestyleValue = (person: PublicTraveler | null, key: string, fallback: string) => {
-    if (!person?.lifestyle || typeof person.lifestyle !== 'object') return fallback;
-    const rawValue = person.lifestyle[key];
-    if (typeof rawValue !== 'string' || !rawValue.trim()) return fallback;
-    return rawValue.trim();
-  };
-
-  const lifestyleCards = selected ? [
-    { label: 'Food', value: lifestyleValue(selected, 'food', 'Not set') },
-    { label: 'Smoking', value: lifestyleValue(selected, 'smoking', 'Not set') },
-    { label: 'Drinking', value: lifestyleValue(selected, 'drinking', 'Not set') },
-    { label: 'Party', value: lifestyleValue(selected, 'party', 'Not set') },
-    { label: 'Sleep', value: lifestyleValue(selected, 'sleep', 'Not set') },
-  ] : [];
+  const travelerPreferences = selected?.lifestyle && typeof selected.lifestyle === 'object'
+    ? Object.entries(selected.lifestyle).filter(([, value]) => typeof value === 'string' && value.trim())
+    : [];
+  const friendshipState = selected ? friendships[selected.id] ?? 'NONE' : 'NONE';
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] pb-24 pt-16 md:pb-8">
+    <main className="min-h-screen bg-[#FAFAFA] pb-24 pt-20 md:pb-10">
       <div className="mx-auto max-w-7xl px-4 py-8 md:px-6">
-        {tripListError && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">Could not load directory data: {tripListError}</p>}
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <div><p className="tag mb-2">Meet the community</p><h1 className="text-3xl font-bold">TripMates</h1><p className="mt-2 text-sm text-slate-600">Explore traveler profiles, their public trips, and connect before you travel.</p></div>
-          <button className="btn-primary px-5 py-3 text-sm" onClick={() => navigate('/messages')}>💬 Messages</button>
-        </div>
-        <div className="mb-5"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search travelers by name, city, or travel style" className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 md:max-w-lg" /></div>
-        {loading ? <div className="rounded-2xl border bg-white p-10 text-center text-sm text-slate-500">Loading TripMates…</div> : tripListError ? <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-sm text-rose-800">Directory data could not be loaded.</div> : !filtered.length ? <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center"><h2 className="text-xl font-bold">No travelers found</h2><p className="mt-2 text-sm text-slate-500">Try another search or check back when more people join.</p></div> : (
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{filtered.map((person) => {
-              const state = friendships[person.id] ?? 'NONE';
-              const tagList = travelerMeta(person);
-              const isSelected = selected?.id === person.id;
-              return <div key={person.id} className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm transition-all">
-                <button aria-pressed={isSelected} onClick={() => setSelected((current) => current?.id === person.id ? null : person)} className={`w-full rounded-2xl border p-5 text-left transition hover:-translate-y-0.5 hover:shadow-md ${isSelected ? 'border-emerald-500 bg-emerald-50/40' : 'border-slate-200 bg-white'}`}>
-                  <div className="flex items-center gap-3">{photo(person)}<div className="min-w-0"><div className="truncate font-bold">{person.full_name || 'TripMate'}</div><div className="truncate text-sm text-slate-500">{person.city || 'City not set'}</div></div></div>
-                  <div className="mt-4 flex flex-wrap gap-2"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{person.travel_personality || 'Traveler'}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{person.age ? `${person.age} years` : 'Age not set'}</span></div>
-                  <div className="mt-3 flex flex-wrap gap-2">{tagList.map((meta) => <span key={meta} className="rounded-full border border-emerald-100 bg-emerald-50 px-2 py-1 text-[10px] font-medium text-emerald-700">{meta}</span>)}</div>
-                  <p className="mt-3 line-clamp-2 text-sm text-slate-600">{person.bio || 'No bio added yet.'}</p>
-                  <div className="mt-4 text-xs font-semibold text-emerald-700">{state === 'FRIENDS' ? '✓ Friend' : state === 'SENT' ? 'Request sent' : state === 'RECEIVED' ? 'Accept request' : 'View profile →'}</div>
-                </button>
-                {isSelected && selected && (
-                  <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-4 transition-all duration-300 lg:hidden animate-fade-in">
-                    {selected.avatar_url ? <img src={selected.avatar_url} alt={`${selected.full_name}'s profile`} className="mb-5 h-52 w-full rounded-2xl bg-slate-100 object-cover object-center" /> : <div className="mb-5 flex h-48 w-full items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-100 to-sky-100 text-7xl font-bold text-emerald-800">{selected.full_name.charAt(0).toUpperCase()}</div>}
-                    <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3">{photo(selected, 'h-12 w-12')}<div><h2 className="text-xl font-bold">{selected.full_name || 'TripMate'}</h2><p className="text-sm text-slate-500">{selected.travel_personality || 'Traveler'}</p></div></div><button type="button" onClick={() => setSelected(null)} aria-label="Close traveler profile" className="rounded-full border border-slate-200 px-3 py-1.5 text-sm text-slate-500 hover:bg-slate-50">×</button></div>
-                    <div className="mt-3 flex flex-wrap gap-2">{selected.age && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700">{selected.age} years</span>}{selected.city && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700">{selected.city}</span>}{selected.travel_personality && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">{selected.travel_personality}</span>}{selected.identity_verified ? <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">✓ Verified</span> : <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">Not verified</span>}</div>
-                    <div className="mt-5 grid grid-cols-2 gap-3">{lifestyleCards.map((card) => <div key={card.label} className="rounded-2xl bg-white p-3"><div className="text-xs text-slate-500">{card.label}</div><div className="mt-1 font-semibold">{card.value}</div></div>)}</div>
-                    <p className="mt-4 text-sm leading-relaxed text-slate-600">{selected.bio || 'This traveler has not added a profile summary yet.'}</p>
-                    <div className="mt-4 flex flex-wrap gap-2">{(selected.interests ?? []).map((interest) => <span key={interest} className="tag text-xs">{interest}</span>)}</div>
-                    <div className="mt-6 flex items-center justify-between"><h3 className="font-bold">Public trips</h3><span className="text-xs text-slate-500">{profileTripsError ? 'Unavailable' : `${profileTrips.length} created`}</span></div>
-                    <div className="mt-3 space-y-2">{profileTripsError ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Could not load public trips: {profileTripsError}</p> : profileTrips.length ? profileTrips.map((trip) => <button key={trip.id} onClick={() => navigate(`/trips/${trip.id}`)} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-emerald-300"><div className="font-semibold text-sm">{trip.title}</div><div className="mt-1 text-xs text-slate-500">{trip.destination} · {trip.start_date || 'Flexible dates'}</div></button>) : <p className="rounded-xl bg-white p-3 text-sm text-slate-500">No public trips created yet.</p>}</div>
-                    <div className="mt-5">{friendships[selected.id] === 'FRIENDS' ? <button className="btn-primary w-full justify-center py-3" onClick={() => navigate(`/messages?user=${selected.id}`)}>Message friend</button> : friendships[selected.id] === 'RECEIVED' ? <div className="flex gap-2"><button disabled={busy} className="btn-primary flex-1 justify-center py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected, true)}>Accept request</button><button disabled={busy} className="btn-outline flex-1 py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected, false)}>Decline</button></div> : <button disabled={busy || friendships[selected.id] === 'SENT'} className="btn-primary w-full justify-center py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected, true)}>{friendships[selected.id] === 'SENT' ? 'Friend request sent' : busy ? 'Sending…' : 'Send friend request'}</button>}</div>
-                    <button type="button" className="mt-3 w-full rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50" onClick={() => navigate(`/report?user=${encodeURIComponent(selected.id)}`)}>Report this profile</button>
-                  </div>
-                )}
-              </div>;
-            })}</div>
-
-            <aside className="hidden h-fit rounded-3xl border border-slate-200 bg-white p-6 lg:block lg:sticky lg:top-20">
-              {selected ? <>
-                {selected.avatar_url ? <img src={selected.avatar_url} alt={`${selected.full_name}'s profile`} className="mb-5 h-64 w-full rounded-2xl bg-slate-100 object-cover object-center" /> : <div className="mb-5 flex h-48 w-full items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-100 to-sky-100 text-7xl font-bold text-emerald-800">{selected.full_name.charAt(0).toUpperCase()}</div>}
-                <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3">{photo(selected, 'h-12 w-12')}<div><h2 className="text-xl font-bold">{selected.full_name || 'TripMate'}</h2><p className="text-sm text-slate-500">{selected.travel_personality || 'Traveler'}</p></div></div><button type="button" onClick={() => setSelected(null)} aria-label="Close traveler profile" className="rounded-full border border-slate-200 px-3 py-1.5 text-sm text-slate-500 hover:bg-slate-50">×</button></div>
-                <div className="mt-3 flex flex-wrap gap-2">{selected.age && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700">{selected.age} years</span>}{selected.city && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-700">{selected.city}</span>}{selected.travel_personality && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">{selected.travel_personality}</span>}{selected.identity_verified ? <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">✓ Verified</span> : <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">Not verified</span>}</div>
-                <div className="mt-5 grid grid-cols-2 gap-3">{lifestyleCards.map((card) => <div key={card.label} className="rounded-2xl bg-slate-50 p-3"><div className="text-xs text-slate-500">{card.label}</div><div className="mt-1 font-semibold">{card.value}</div></div>)}</div>
-                <p className="mt-4 text-sm leading-relaxed text-slate-600">{selected.bio || 'This traveler has not added a profile summary yet.'}</p>
-                <div className="mt-4 flex flex-wrap gap-2">{(selected.interests ?? []).map((interest) => <span key={interest} className="tag text-xs">{interest}</span>)}</div>
-                <div className="mt-6 flex items-center justify-between"><h3 className="font-bold">Public trips</h3><span className="text-xs text-slate-500">{profileTripsError ? 'Unavailable' : `${profileTrips.length} created`}</span></div>
-                <div className="mt-3 space-y-2">{profileTripsError ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">Could not load public trips: {profileTripsError}</p> : profileTrips.length ? profileTrips.map((trip) => <button key={trip.id} onClick={() => navigate(`/trips/${trip.id}`)} className="w-full rounded-xl border border-slate-200 p-3 text-left hover:border-emerald-300"><div className="font-semibold text-sm">{trip.title}</div><div className="mt-1 text-xs text-slate-500">{trip.destination} · {trip.start_date || 'Flexible dates'}</div></button>) : <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">No public trips created yet.</p>}</div>
-                <div className="mt-5">{friendships[selected.id] === 'FRIENDS' ? <button className="btn-primary w-full justify-center py-3" onClick={() => navigate(`/messages?user=${selected.id}`)}>Message friend</button> : friendships[selected.id] === 'RECEIVED' ? <div className="flex gap-2"><button disabled={busy} className="btn-primary flex-1 justify-center py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected, true)}>Accept request</button><button disabled={busy} className="btn-outline flex-1 py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected, false)}>Decline</button></div> : <button disabled={busy || friendships[selected.id] === 'SENT'} className="btn-primary w-full justify-center py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected, true)}>{friendships[selected.id] === 'SENT' ? 'Friend request sent' : busy ? 'Sending…' : 'Send friend request'}</button>}</div>
-                <button type="button" className="mt-3 w-full rounded-xl border border-rose-200 px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50" onClick={() => navigate(`/report?user=${encodeURIComponent(selected.id)}`)}>Report this profile</button>
-              </> : <div className="py-10 text-center text-sm text-slate-500">Choose a TripMate card to view their profile.</div>}
-            </aside>
+        <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="tag mb-2">Meet the community</p>
+            <h1 className="text-3xl font-black tracking-tight text-[#07352F] md:text-4xl">Find your kind of traveler</h1>
+            <p className="mt-2 max-w-2xl text-sm text-slate-600">Get a feel for someone’s travel style, interests, and personality before you plan a trip together.</p>
           </div>
-        )}
+          <button type="button" className="btn-outline px-4 py-2.5 text-sm" onClick={() => navigate('/messages')}>Open messages</button>
+        </header>
+
+        <section aria-label="Search and filter travelers" className="mb-7 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm md:p-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <label className="text-xs font-semibold text-slate-600 lg:col-span-2">Search
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, city, interests, or prompt" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-900" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">City
+              <input value={city} onChange={(event) => setCity(event.target.value)} placeholder="Any city" className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-normal text-slate-900" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Travel style
+              <select value={travelStyle} onChange={(event) => setTravelStyle(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-900">
+                <option value="">All styles</option>{styles.map((value) => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Interest
+              <select value={interest} onChange={(event) => setInterest(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-900">
+                <option value="">All interests</option>{interests.map((value) => <option key={value}>{value}</option>)}
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs font-semibold text-slate-600">Min age
+                <input type="number" min="18" max="120" value={minimumAge} onChange={(event) => setMinimumAge(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">Max age
+                <input type="number" min="18" max="120" value={maximumAge} onChange={(event) => setMaximumAge(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+              </label>
+            </div>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-4">
+            <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={identityVerifiedOnly} onChange={(event) => setIdentityVerifiedOnly(event.target.checked)} className="accent-emerald-700" />Identity verified</label>
+            <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={organizerOnly} onChange={(event) => setOrganizerOnly(event.target.checked)} className="accent-emerald-700" />Verified organizers</label>
+            <span className="ml-auto self-center text-xs text-slate-500">{filtered.length} {filtered.length === 1 ? 'traveler' : 'travelers'}</span>
+          </div>
+        </section>
+
+        {error && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+        {notice && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+        {blockedIds.size > 0 && <p className="mb-4 text-xs text-slate-500">Blocked travelers are hidden from discovery ({blockedIds.size}). Manage blocks in Safety settings.</p>}
+
+        {loading ? <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading TripMates…</div>
+          : error && travelers.length === 0 ? <div className="rounded-3xl border border-rose-200 bg-rose-50 p-8 text-sm text-rose-800">Traveler discovery could not be loaded.</div>
+            : filtered.length === 0 ? <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center"><h2 className="text-xl font-bold text-slate-900">No travelers match these filters</h2><p className="mt-2 text-sm text-slate-500">Adjust your search or check back as more travelers complete their profiles.</p></div>
+              : (
+                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {filtered.map((person) => {
+                    const firstPrompt = Object.entries(person.travel_prompts ?? {}).find(([, answer]) => answer.trim());
+                    const state = friendships[person.id] ?? 'NONE';
+                    return (
+                      <article key={person.id} className="group overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
+                        <button type="button" onClick={() => { setSelected(person); setActiveTab('about'); }} className="block w-full text-left" aria-label={`View ${person.full_name}'s profile`}>
+                          <div className="relative h-72 overflow-hidden bg-gradient-to-br from-emerald-100 to-teal-200">
+                            {photo(person, 'h-full w-full object-cover transition duration-500 group-hover:scale-105')}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/10" />
+                            <div className="absolute left-4 top-4 flex flex-wrap gap-2">
+                              {person.identity_verified && <span className="rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#07352F]">✓ Identity verified</span>}
+                              {person.role === 'TRAVEL_AGENT' && <span className="rounded-full bg-[#08A990] px-2.5 py-1 text-[10px] font-bold text-white">Verified organizer</span>}
+                            </div>
+                            <div className="absolute bottom-4 left-4 right-4 text-white">
+                              <h2 className="text-2xl font-black">{person.full_name || 'TripMate'}{person.age ? `, ${person.age}` : ''}</h2>
+                              <p className="mt-1 text-sm text-white/90">{person.city || 'City not set'}{person.travel_personality ? ` · ${person.travel_personality}` : ''}</p>
+                            </div>
+                          </div>
+                          <div className="space-y-4 p-5">
+                            {firstPrompt && <blockquote className="rounded-2xl bg-emerald-50 p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-emerald-900">{promptLabels[firstPrompt[0]] ?? 'A little about me'}</p><p className="mt-2 line-clamp-2 text-sm font-medium leading-relaxed text-slate-800">{firstPrompt[1]}</p></blockquote>}
+                            {person.bio && <p className="line-clamp-3 text-sm leading-relaxed text-slate-600">{person.bio}</p>}
+                            <div className="flex flex-wrap gap-2">
+                              {(person.interests ?? []).slice(0, 5).map((tag) => <span key={tag} className="rounded-full border border-slate-200 px-2.5 py-1 text-xs text-slate-600">{tag}</span>)}
+                            </div>
+                            <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                              <span className="text-xs font-semibold text-[#087B6B]">View profile</span>
+                              <span className="text-xs text-slate-500">{state === 'FRIENDS' ? 'Connected' : state === 'SENT' ? 'Request pending' : state === 'RECEIVED' ? 'Request received' : 'Connect to travel'}</span>
+                            </div>
+                          </div>
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
       </div>
-    </div>
+
+      {selected && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="traveler-profile-name" className="max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-t-[2rem] bg-white shadow-2xl sm:rounded-[2rem]">
+            <div className="relative h-64 bg-gradient-to-br from-emerald-100 to-teal-200 sm:h-80">
+              {photo(selected, 'h-full w-full object-cover')}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
+              <button type="button" onClick={() => setSelected(null)} aria-label="Close profile" className="absolute right-4 top-4 rounded-full bg-white/90 px-3 py-1.5 text-lg text-slate-800">×</button>
+              <div className="absolute bottom-5 left-5 right-5 text-white">
+                <div className="mb-2 flex flex-wrap gap-2">
+                  {selected.identity_verified && <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#07352F]">✓ Identity verified</span>}
+                  {selected.role === 'TRAVEL_AGENT' && <span className="rounded-full bg-[#08A990] px-2.5 py-1 text-[10px] font-bold text-white">Verified organizer</span>}
+                </div>
+                <h2 id="traveler-profile-name" className="text-3xl font-black">{selected.full_name}{selected.age ? `, ${selected.age}` : ''}</h2>
+                <p className="mt-1 text-sm text-white/90">{selected.city || 'City not set'}{selected.travel_personality ? ` · ${selected.travel_personality}` : ''}</p>
+              </div>
+            </div>
+            <div className="p-5 sm:p-7">
+              <div role="tablist" aria-label="Traveler profile sections" className="mb-5 flex gap-2 border-b border-slate-200">
+                <button type="button" role="tab" aria-selected={activeTab === 'about'} onClick={() => setActiveTab('about')} className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'about' ? 'border-[#08A990] text-[#07352F]' : 'border-transparent text-slate-500'}`}>About</button>
+                {selected.role === 'TRAVEL_AGENT' && <button type="button" role="tab" aria-selected={activeTab === 'reviews'} onClick={() => setActiveTab('reviews')} className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'reviews' ? 'border-[#08A990] text-[#07352F]' : 'border-transparent text-slate-500'}`}>Reviews &amp; Ratings</button>}
+              </div>
+              {activeTab === 'reviews' && selected.role === 'TRAVEL_AGENT' ? <ReviewsRatings organizerId={selected.id} /> : (
+                <div className="space-y-5">
+                  {selected.bio && <section><h3 className="mb-2 font-bold text-slate-900">About me</h3><p className="text-sm leading-relaxed text-slate-700">{selected.bio}</p></section>}
+                  {prompt && <blockquote className="rounded-2xl bg-emerald-50 p-4"><p className="text-xs font-bold uppercase tracking-wide text-emerald-900">{promptLabels[prompt[0]] ?? 'A little about me'}</p><p className="mt-2 text-sm leading-relaxed text-slate-800">{prompt[1]}</p></blockquote>}
+                  <section>
+                    <h3 className="mb-2 font-bold text-slate-900">Travel interests</h3>
+                    <div className="flex flex-wrap gap-2">{(selected.interests ?? []).length ? selected.interests?.map((item) => <span key={item} className={`rounded-full px-3 py-1.5 text-xs font-medium ${sharedInterests.includes(item) ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'}`}>{item}{sharedInterests.includes(item) ? ' · shared' : ''}</span>) : <p className="text-sm text-slate-500">No interests added yet.</p>}</div>
+                  </section>
+                  {travelerPreferences.length > 0 && <section><h3 className="mb-2 font-bold text-slate-900">Travel preferences</h3><dl className="grid gap-3 sm:grid-cols-2">{travelerPreferences.map(([key, value]) => <div key={key} className="rounded-xl bg-slate-50 p-3"><dt className="text-xs capitalize text-slate-500">{key.replace(/_/g, ' ')}</dt><dd className="mt-1 text-sm font-semibold text-slate-800">{value}</dd></div>)}</dl></section>}
+                  {(selected.travel_prompts && Object.entries(selected.travel_prompts).filter(([, answer]) => answer.trim()).length > 1) && <section><h3 className="mb-2 font-bold text-slate-900">More travel prompts</h3><div className="grid gap-3 sm:grid-cols-2">{Object.entries(selected.travel_prompts).filter(([, answer]) => answer.trim() && answer !== prompt?.[1]).map(([key, answer]) => <blockquote key={key} className="rounded-xl border border-slate-200 p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{promptLabels[key] ?? 'A little about me'}</p><p className="mt-2 text-sm text-slate-800">{answer}</p></blockquote>)}</div></section>}
+                  <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-5">
+                    {friendshipState === 'FRIENDS'
+                      ? <button type="button" className="btn-primary px-5 py-3" onClick={() => navigate(`/messages?user=${selected.id}`)}>Message</button>
+                      : friendshipState === 'RECEIVED'
+                        ? <><button type="button" disabled={busy} className="btn-primary px-5 py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected, true)}>Accept travel request</button><button type="button" disabled={busy} className="btn-outline px-5 py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected, false)}>Decline</button></>
+                        : <button type="button" disabled={busy || friendshipState === 'SENT'} className="btn-primary px-5 py-3 disabled:opacity-50" onClick={() => void actOnRequest(selected)}>{friendshipState === 'SENT' ? 'Request pending' : busy ? 'Sending…' : 'Connect to travel'}</button>}
+                    <button type="button" className="rounded-xl border border-rose-200 px-4 py-3 text-sm font-semibold text-rose-700" onClick={() => navigate(`/report?user=${encodeURIComponent(selected.id)}`)}>Report profile</button>
+                    <button type="button" disabled={busy} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 disabled:opacity-50" onClick={() => void blockPerson(selected)}>Block</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+    </main>
   );
 }

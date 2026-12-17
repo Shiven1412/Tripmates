@@ -12,6 +12,15 @@ type OrganizerApplicationRecord = {
   reviewer_note: string | null;
   submitted_at: string;
 };
+type ExperienceEvidenceRecord = {
+  id: string;
+  file_name: string;
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED';
+  reviewer_note: string | null;
+  created_at: string;
+};
+
+const evidenceMimeTypes = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
 export default function OrganizerApplication() {
   const user = useCurrentUser();
@@ -23,6 +32,9 @@ export default function OrganizerApplication() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
+  const [evidence, setEvidence] = useState<ExperienceEvidenceRecord[]>([]);
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -53,6 +65,16 @@ export default function OrganizerApplication() {
         setOrganizationName(application.organization_name);
         setExperience(application.experience);
         setWebsite(application.website ?? '');
+        const { data: evidenceRows, error: evidenceError } = await supabase
+          .from('organizer_experience_evidence')
+          .select('id, file_name, status, reviewer_note, created_at')
+          .eq('application_id', application.id)
+          .order('created_at', { ascending: false });
+        if (evidenceError) {
+          setError(`Could not load private experience evidence: ${evidenceError.message}`);
+        } else {
+          setEvidence((evidenceRows ?? []) as ExperienceEvidenceRecord[]);
+        }
         if (application.status === 'APPROVED' && user.role === 'USER') {
           await hydrateCurrentUser(user);
         }
@@ -130,6 +152,63 @@ export default function OrganizerApplication() {
     }
   };
 
+  const uploadExperienceEvidence = async () => {
+    if (!supabase || !user || !record || !evidenceFiles.length) return;
+    if (evidenceFiles.some((file) => !evidenceMimeTypes.has(file.type) || file.size > 10 * 1024 * 1024)) {
+      setError('Evidence must be a PDF, JPEG, PNG, or WebP file no larger than 10 MB.');
+      return;
+    }
+    if (evidence.length + evidenceFiles.length > 10) {
+      setError('Upload no more than 10 pieces of supporting evidence.');
+      return;
+    }
+
+    setUploadingEvidence(true);
+    setError('');
+    setNotice('');
+    const uploadedPaths: string[] = [];
+    try {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user || authData.user.id !== user.id) throw authError ?? new Error('Your session expired. Sign in again.');
+      const records = [];
+      for (const file of evidenceFiles) {
+        const safeName = file.name.replace(/[^\w.-]/g, '_').slice(-140) || 'evidence';
+        const path = `${authData.user.id}/${record.id}/${crypto.randomUUID()}-${safeName}`;
+        const { error: uploadError } = await supabase.storage.from('organizer-experience-evidence')
+          .upload(path, file, { contentType: file.type, cacheControl: '0', upsert: false });
+        if (uploadError) throw uploadError;
+        uploadedPaths.push(path);
+        records.push({
+          application_id: record.id,
+          user_id: authData.user.id,
+          storage_path: path,
+          file_name: file.name.slice(0, 200),
+          mime_type: file.type,
+        });
+      }
+      const { error: insertError } = await supabase.from('organizer_experience_evidence').insert(records);
+      if (insertError) throw insertError;
+      setEvidenceFiles([]);
+      const { data, error: loadError } = await supabase.from('organizer_experience_evidence')
+        .select('id, file_name, status, reviewer_note, created_at')
+        .eq('application_id', record.id)
+        .order('created_at', { ascending: false });
+      if (loadError) throw loadError;
+      setEvidence((data ?? []) as ExperienceEvidenceRecord[]);
+      setNotice('Supporting evidence uploaded privately for reviewer assessment.');
+    } catch (uploadError) {
+      const message = uploadError instanceof Error ? uploadError.message : 'Could not upload supporting evidence.';
+      if (uploadedPaths.length) {
+        const { error: cleanupError } = await supabase.storage.from('organizer-experience-evidence').remove(uploadedPaths);
+        setError(cleanupError ? `${message} Uploaded private files could not be cleaned up: ${cleanupError.message}` : message);
+      } else {
+        setError(message);
+      }
+    } finally {
+      setUploadingEvidence(false);
+    }
+  };
+
   const canApply = user?.role === 'USER' && (!record || record.status === 'REJECTED' || record.status === 'NEEDS_INFORMATION');
   const statusClass = record?.status === 'APPROVED'
     ? 'bg-emerald-100 text-emerald-800'
@@ -171,6 +250,19 @@ export default function OrganizerApplication() {
               {record.status === 'PENDING' && <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-slate-600">Your application is being reviewed. You will be able to create trips after approval.</p><button type="button" onClick={() => void refreshApplicationStatus()} className="text-sm font-semibold text-emerald-700 underline">Refresh status</button></div>}
               {record.status === 'NEEDS_INFORMATION' && <p className="mt-3 text-sm text-sky-800">Please update the information requested by the administrator and resubmit below.</p>}
               {record.status === 'SUSPENDED' && <p className="mt-3 text-sm text-rose-800">Organizer publishing is suspended. Contact support if you believe this is an error.</p>}
+              <div className="mt-5 border-t border-slate-100 pt-4">
+                <h3 className="font-semibold text-slate-900">Previous trip evidence</h3>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">Upload relevant trip listings, event pages, testimonials, or supporting documents. Files are private and earn no trust-score credit unless an administrator independently verifies them.</p>
+                {evidence.length > 0 && <ul className="mt-3 space-y-2">{evidence.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs"><span className="truncate font-medium text-slate-700">{item.file_name}</span><span className={`rounded-full px-2.5 py-1 font-bold ${item.status === 'VERIFIED' ? 'bg-emerald-100 text-emerald-800' : item.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{item.status}</span>{item.reviewer_note && <span className="w-full text-slate-600">{item.reviewer_note}</span>}</li>)}</ul>}
+                {(record.status === 'PENDING' || record.status === 'APPROVED') && <>
+                  <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple disabled={uploadingEvidence} onChange={(event) => {
+                    const selected = Array.from(event.target.files ?? []);
+                    setEvidenceFiles(selected);
+                    setError('');
+                  }} className="mt-3 block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-emerald-800" />
+                  {evidenceFiles.length > 0 && <div className="mt-2 flex items-center justify-between gap-3"><span className="text-xs text-slate-500">{evidenceFiles.length} file(s) selected</span><button type="button" disabled={uploadingEvidence} onClick={() => void uploadExperienceEvidence()} className="rounded-full bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{uploadingEvidence ? 'Uploading privately…' : 'Upload evidence'}</button></div>}
+                </>}
+              </div>
             </section>}
 
             {user?.role !== 'USER' && user?.role !== 'TRAVEL_AGENT' && user?.role !== 'ADMIN' && (
