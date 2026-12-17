@@ -5,12 +5,12 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#111111",
+  "background_color": "#FFFFFF",
+  "theme_color": "#07352F",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "/tripmates-symbol.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

@@ -21,6 +21,13 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.profiles
+  add column if not exists account_type text not null default 'USER'
+  check (account_type in ('USER','AGENCY')),
+  add column if not exists travel_prompts jsonb not null default '{}'::jsonb,
+  add column if not exists trust_score integer not null default 0
+  check (trust_score between 0 and 100),
+  add column if not exists trust_score_version integer not null default 1;
 
 -- `CREATE TABLE IF NOT EXISTS` does not update an already-existing table.
 -- Keep existing installations in sync before the view and auth trigger use these fields.
@@ -45,7 +52,8 @@ alter table public.profiles add column if not exists created_at timestamptz not 
 alter table public.profiles add column if not exists updated_at timestamptz not null default now();
 
 create or replace view public.public_profiles with (security_barrier = true) as
-select id, full_name, age, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, identity_verified
+select id, full_name, age, avatar_url, city, bio, travel_personality, interests, budget,
+       group_preference, lifestyle, identity_verified, account_type, role, travel_prompts
 from public.profiles
 where profile_visibility = 'PUBLIC';
 
@@ -74,10 +82,14 @@ begin
     new.role := 'USER';
     new.identity_verified := false;
     new.upi_verified := false;
+    new.account_type := coalesce(new.account_type, 'USER');
   elsif tg_op = 'UPDATE' and auth.uid() = old.id then
     if new.role is distinct from old.role
       or new.identity_verified is distinct from old.identity_verified
-      or new.upi_verified is distinct from old.upi_verified then
+      or new.upi_verified is distinct from old.upi_verified
+      or new.account_type is distinct from old.account_type
+      or new.trust_score is distinct from old.trust_score
+      or new.trust_score_version is distinct from old.trust_score_version then
       raise exception 'Privileged profile fields can only be changed by an authorized server process.'
         using errcode = '42501';
     end if;
@@ -1104,14 +1116,15 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.profiles (id, full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified)
+  insert into public.profiles (id, full_name, email, age, role, onboarding_complete, account_type, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified)
   values (
     new.id,
     coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
     new.email,
     nullif(new.raw_user_meta_data->>'age', '')::integer,
-    coalesce(new.raw_user_meta_data->>'role', 'USER'),
+    'USER',
     coalesce((new.raw_user_meta_data->>'onboarding_complete')::boolean, false),
+    case when new.raw_user_meta_data->>'account_type' = 'AGENCY' then 'AGENCY' else 'USER' end,
     coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture'),
     new.raw_user_meta_data->>'city',
     new.raw_user_meta_data->>'bio',

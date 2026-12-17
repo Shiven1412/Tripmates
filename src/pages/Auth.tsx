@@ -13,6 +13,7 @@ export default function Auth() {
   const navigate = useNavigate();
   const currentUser = useCurrentUser();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [accountType, setAccountType] = useState<'USER' | 'AGENCY'>('USER');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,8 +22,17 @@ export default function Auth() {
   const [isStartingGoogleAuth, setIsStartingGoogleAuth] = useState(false);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'signup') setMode('signup');
+  }, []);
+
+  useEffect(() => {
     if (!currentUser) return;
-    navigate(currentUser.onboardingComplete ? '/dashboard' : '/onboarding', { replace: true });
+    if (!currentUser.onboardingComplete) {
+      navigate('/onboarding', { replace: true });
+    } else {
+      navigate(currentUser.accountType === 'AGENCY' ? '/agency-application' : '/dashboard', { replace: true });
+    }
   }, [currentUser, navigate]);
 
   const handleGoogleSignIn = async () => {
@@ -47,7 +57,7 @@ export default function Auth() {
     if (!email.trim() || !password.trim()) return;
 
     const result = mode === 'signup'
-      ? await signUpWithEmail({ fullName: fullName || 'TripMate', email, password })
+      ? await signUpWithEmail({ fullName: fullName || 'TripMate', email, password, accountType })
       : await signInWithEmail({ email, password });
 
     if (result.error) {
@@ -74,7 +84,7 @@ export default function Auth() {
     }
 
     const destination = result.user?.onboardingComplete ? '/dashboard' : '/onboarding';
-    window.location.replace(destination);
+    window.location.replace(result.user.accountType === 'AGENCY' ? '/onboarding' : destination);
   };
 
   return (
@@ -175,6 +185,21 @@ export default function Auth() {
           </div>
 
           <div className="space-y-4">
+            {mode === 'signup' && (
+              <fieldset className="grid gap-3 sm:grid-cols-2">
+                <legend className="sr-only">Choose account type</legend>
+                <button type="button" aria-pressed={accountType === 'USER'} onClick={() => setAccountType('USER')}
+                  className={`rounded-2xl border p-4 text-left ${accountType === 'USER' ? 'border-[#08A990] bg-[#07352F] text-white' : 'border-slate-700 bg-slate-900 text-slate-200'}`}>
+                  <span className="block font-bold">Continue as a User</span>
+                  <span className="mt-1 block text-xs opacity-75">Discover trips and travelers</span>
+                </button>
+                <button type="button" aria-pressed={accountType === 'AGENCY'} onClick={() => setAccountType('AGENCY')}
+                  className={`rounded-2xl border p-4 text-left ${accountType === 'AGENCY' ? 'border-[#08A990] bg-[#07352F] text-white' : 'border-slate-700 bg-slate-900 text-slate-200'}`}>
+                  <span className="block font-bold">Continue as an Agency</span>
+                  <span className="mt-1 block text-xs opacity-75">Apply for business verification</span>
+                </button>
+              </fieldset>
+            )}
             {mode === 'signup' && (
               <div>
                 <label className="block text-sm font-medium mb-2 text-slate-200">Full Name</label>

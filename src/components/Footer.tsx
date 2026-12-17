@@ -1,4 +1,6 @@
 import { Link } from 'react-router';
+import { useCurrentUser } from '../lib/auth';
+import AppLogo from './AppLogo';
 
 const footerLinks = [
   { label: 'Explore', to: '/discover' },
@@ -9,18 +11,13 @@ const footerLinks = [
 ];
 
 export default function Footer() {
+  const user = useCurrentUser();
   return (
     <footer className="mt-6 border-t border-slate-200 bg-white/90 backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900/80">
       <div className="mx-auto flex max-w-7xl flex-col gap-8 px-6 py-10 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-md space-y-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500 text-lg text-white shadow-lg shadow-emerald-500/30">
-              ✈
-            </div>
-            <div>
-              <div className="text-lg font-black tracking-tight text-slate-900 dark:text-white">TripMates</div>
-              <div className="text-xs font-medium uppercase tracking-[0.2em] text-slate-500 dark:text-slate-300">Travel together</div>
-            </div>
+            <AppLogo className="max-w-[190px]" />
           </div>
           <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
             Discover compatible travelers, build smarter itineraries, and create travel memories with a trusted community.
@@ -58,7 +55,12 @@ export default function Footer() {
             <nav className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
               <div><Link to="/community" className="transition-colors hover:text-slate-900 dark:hover:text-white">Community</Link></div>
               <div><Link to="/messages" className="transition-colors hover:text-slate-900 dark:hover:text-white">Messages</Link></div>
-              <div><Link to="/auth" className="transition-colors hover:text-slate-900 dark:hover:text-white">Sign in</Link></div>
+              {user
+                ? <div><Link to="/profile" className="transition-colors hover:text-slate-900 dark:hover:text-white">My profile</Link></div>
+                : <>
+                    <div><Link to="/auth" className="transition-colors hover:text-slate-900 dark:hover:text-white">Login</Link></div>
+                    <div><Link to="/auth?mode=signup" className="transition-colors hover:text-slate-900 dark:hover:text-white">Sign up</Link></div>
+                  </>}
             </nav>
           </div>
         </div>

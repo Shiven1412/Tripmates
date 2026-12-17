@@ -24,6 +24,7 @@ export type AppUser = {
   upiVerified?: boolean;
   profileVisibility?: 'PUBLIC' | 'FRIENDS_ONLY' | 'PRIVATE';
   identityVerified?: boolean;
+  accountType?: 'USER' | 'AGENCY';
 };
 
 const AUTH_CHANGE_EVENT = 'tripmates-auth-change';
@@ -78,6 +79,7 @@ function normalizeProfile(
       ? profile.profile_visibility
       : 'PUBLIC',
     identityVerified: profileIdentityVerified(profile),
+    accountType: profile?.account_type === 'AGENCY' ? 'AGENCY' : 'USER',
   };
 }
 
@@ -86,7 +88,7 @@ async function loadAuthenticatedUser(authUser: SupabaseUser): Promise<AppUser> {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified')
+      .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified, account_type')
     .eq('id', authUser.id)
     .maybeSingle();
 
@@ -243,7 +245,7 @@ export async function updateCurrentUserProfile(profile: Partial<AppUser>) {
   const { data, error } = await supabase
     .from('profiles')
     .upsert({ id: authData.user.id, email: authData.user.email ?? '', ...payload }, { onConflict: 'id' })
-    .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified')
+    .select('full_name, email, age, role, onboarding_complete, avatar_url, city, bio, travel_personality, interests, budget, group_preference, lifestyle, upi_id, upi_verified, profile_visibility, identity_verified, account_type')
     .single();
 
   if (error) throw error;
@@ -257,10 +259,12 @@ export async function signUpWithEmail({
   fullName,
   email,
   password,
+  accountType = 'USER',
 }: {
   fullName: string;
   email: string;
   password: string;
+  accountType?: 'USER' | 'AGENCY';
 }) {
   if (!email.trim() || !password.trim()) {
     return { user: null, error: new Error('Email and password are required.'), needsEmailConfirmation: false };
@@ -273,7 +277,7 @@ export async function signUpWithEmail({
     email: email.trim(),
     password,
     options: {
-      data: { full_name: fullName.trim() || email.split('@')[0] },
+      data: { full_name: fullName.trim() || email.split('@')[0], account_type: accountType },
     },
   });
 

@@ -99,7 +99,7 @@ export default function Onboarding() {
         return;
       }
 
-      navigate('/dashboard', { replace: true });
+      navigate(updated.accountType === 'AGENCY' ? '/agency-application' : '/dashboard', { replace: true });
     } catch {
       setError('Something went wrong while saving your profile.');
       setSubmitting(false);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
@@ -14,6 +14,10 @@ type Person = {
   img?: string;
   interests: string[];
   bio: string;
+  age?: number;
+  identityVerified: boolean;
+  role: 'USER' | 'TRAVEL_AGENT' | 'ADMIN';
+  accountType: 'USER' | 'AGENCY';
 };
 
 export default function DiscoverPeople() {
@@ -27,6 +31,14 @@ export default function DiscoverPeople() {
   const [pendingActions, setPendingActions] = useState<Set<string>>(new Set());
   const [feedback, setFeedback] = useState('');
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [cityFilter, setCityFilter] = useState('');
+  const [styleFilter, setStyleFilter] = useState('');
+  const [interestFilter, setInterestFilter] = useState('');
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [organizerOnly, setOrganizerOnly] = useState(false);
+  const [minAge, setMinAge] = useState('');
+  const [maxAge, setMaxAge] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -37,7 +49,7 @@ export default function DiscoverPeople() {
       }
       const { data, error } = await supabase
         .from('public_profiles')
-        .select('id, full_name, city, travel_personality, interests, budget, lifestyle, bio, avatar_url')
+        .select('id, full_name, city, travel_personality, interests, budget, lifestyle, bio, avatar_url, age, identity_verified, role, account_type')
         .neq('id', currentUser.id);
       if (error) {
         console.error('Could not load traveler profiles', error);
@@ -62,6 +74,12 @@ export default function DiscoverPeople() {
       };
       const nextPeople = (data ?? []).map((profile) => {
         const interests = profile.interests ?? [];
+        const role: Person['role'] = profile.role === 'TRAVEL_AGENT'
+          ? 'TRAVEL_AGENT'
+          : profile.role === 'ADMIN'
+            ? 'ADMIN'
+            : 'USER';
+        const accountType: Person['accountType'] = profile.account_type === 'AGENCY' ? 'AGENCY' : 'USER';
         return {
           id: profile.id,
           name: profile.full_name || 'TripMate',
@@ -76,6 +94,10 @@ export default function DiscoverPeople() {
           img: profile.avatar_url || undefined,
           interests,
           bio: profile.bio || 'This traveler has not added a bio yet.',
+          age: typeof profile.age === 'number' ? profile.age : undefined,
+          identityVerified: profile.identity_verified === true,
+          role,
+          accountType,
         };
       }).sort((a, b) => (b.compatibility ?? -1) - (a.compatibility ?? -1));
       const friendshipStates = await fetchFriendshipStates(nextPeople.map((candidate) => candidate.id));
@@ -89,7 +111,6 @@ export default function DiscoverPeople() {
     return () => { active = false; };
   }, [currentUser]);
 
-  const person = people[currentIdx % Math.max(people.length, 1)];
   const handleConnect = async (id: string) => {
     if (connected.has(id) || pendingActions.has(id)) return;
     setPendingActions((previous) => new Set([...previous, id]));
@@ -143,7 +164,25 @@ export default function DiscoverPeople() {
       return next;
     });
   };
-  const changePerson = () => setCurrentIdx((index) => (index + 1) % Math.max(people.length, 1));
+  const changePerson = () => setCurrentIdx((index) => (index + 1) % Math.max(filteredPeople.length, 1));
+  const filteredPeople = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const min = Number(minAge);
+    const max = Number(maxAge);
+    return people.filter((candidate) => {
+      if (cityFilter && candidate.city !== cityFilter) return false;
+      if (styleFilter && candidate.personality !== styleFilter) return false;
+      if (interestFilter && !candidate.interests.includes(interestFilter)) return false;
+      if (verifiedOnly && !candidate.identityVerified) return false;
+      if (organizerOnly && candidate.role !== 'TRAVEL_AGENT') return false;
+      if (minAge && (!candidate.age || candidate.age < min)) return false;
+      if (maxAge && (!candidate.age || candidate.age > max)) return false;
+      if (query && !`${candidate.name} ${candidate.city} ${candidate.personality} ${candidate.bio} ${candidate.interests.join(' ')}`.toLowerCase().includes(query)) return false;
+      return true;
+    });
+  }, [people, search, cityFilter, styleFilter, interestFilter, verifiedOnly, organizerOnly, minAge, maxAge]);
+  const visiblePerson = filteredPeople[currentIdx % Math.max(filteredPeople.length, 1)];
+  const person = visiblePerson;
   const photo = (profile: Person, className: string) => profile.img
     ? <img src={profile.img} alt={profile.name} className={className} />
     : <div className={`${className} flex items-center justify-center bg-emerald-100 text-4xl font-bold text-emerald-800`}>{profile.name.charAt(0).toUpperCase()}</div>;
@@ -167,7 +206,7 @@ export default function DiscoverPeople() {
             </ul>
           </section>
         )}
-        <div className="flex items-center justify-between mb-8">
+        <div className="mb-6 flex items-center justify-between">
           <div>
             <h1 className="font-bold text-3xl mb-2" style={{ letterSpacing: '-0.02em' }}>People You Should Travel With</h1>
             <p style={{ color: '#6B7280' }}>Chemistry is calculated from profile preferences saved in your database.</p>
@@ -178,10 +217,32 @@ export default function DiscoverPeople() {
           </div>
         </div>
 
+        <section className="mb-7 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="grid gap-3 md:grid-cols-3 lg:grid-cols-6">
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search profiles" className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm md:col-span-2" />
+            <input value={cityFilter} onChange={(event) => setCityFilter(event.target.value)} placeholder="City" className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+            <input value={styleFilter} onChange={(event) => setStyleFilter(event.target.value)} placeholder="Travel style" className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+            <input value={interestFilter} onChange={(event) => setInterestFilter(event.target.value)} placeholder="Interest" className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+            <div className="flex gap-2">
+              <input type="number" value={minAge} onChange={(event) => setMinAge(event.target.value)} placeholder="Min age" className="min-w-0 w-1/2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+              <input type="number" value={maxAge} onChange={(event) => setMaxAge(event.target.value)} placeholder="Max age" className="min-w-0 w-1/2 rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <label className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold"><input type="checkbox" checked={verifiedOnly} onChange={(event) => setVerifiedOnly(event.target.checked)} />Verified travelers</label>
+            <label className="flex items-center gap-2 rounded-full border border-slate-200 px-3 py-2 text-xs font-semibold"><input type="checkbox" checked={organizerOnly} onChange={(event) => setOrganizerOnly(event.target.checked)} />Verified organizers</label>
+          </div>
+        </section>
+
         {loading ? <div className="rounded-2xl border bg-white p-8 text-center text-sm text-slate-600">Loading traveler profiles…</div> : !people.length ? (
           <div className="rounded-2xl border bg-white p-10 text-center">
             <h2 className="mb-2 text-xl font-bold">No public traveler profiles yet</h2>
             <p className="text-sm text-slate-600">Once other travelers complete their profiles, they will appear here with preference-based chemistry scores.</p>
+          </div>
+        ) : !filteredPeople.length ? (
+          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
+            <h2 className="mb-2 text-xl font-bold">No matching travelers</h2>
+            <p className="text-sm text-slate-600">Try clearing one or more filters.</p>
           </div>
         ) : viewMode === 'swipe' && person ? (
           <div className="flex flex-col items-center">
@@ -192,6 +253,10 @@ export default function DiscoverPeople() {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
                   <div className="absolute bottom-4 left-4 text-white">
                     <h3 className="text-2xl font-bold">{person.name}</h3>
+                    <div className="mt-1 flex gap-1">
+                      {person.identityVerified && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-[#07352F]">✓ Identity Verified</span>}
+                      {person.role === 'TRAVEL_AGENT' && <span className="rounded-full bg-[#08A990] px-2 py-0.5 text-[10px] font-bold text-white">Verified Organizer</span>}
+                    </div>
                     <p className="text-sm text-white/80">{person.city} · {person.personality}</p>
                   </div>
                   <div className="absolute bottom-4 right-4 rounded-xl bg-white/90 px-3 py-1.5 text-center">
@@ -211,15 +276,19 @@ export default function DiscoverPeople() {
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {people.map((candidate) => (
+            {filteredPeople.map((candidate) => (
               <div key={candidate.id} className="card-hover overflow-hidden rounded-3xl border bg-white" style={{ borderColor: '#F3F4F6' }}>
                 <div className="relative">
                   {photo(candidate, 'h-56 w-full object-cover')}
-                  <div className="absolute bottom-3 left-3 text-white drop-shadow"><div className="font-bold">{candidate.name}</div><div className="text-sm">{candidate.city}</div></div>
+                  <div className="absolute bottom-3 left-3 text-white drop-shadow"><div className="font-bold">{candidate.name}</div><div className="text-sm">{candidate.city}{candidate.age ? ` · ${candidate.age}` : ''}</div></div>
                   <div className="absolute right-3 top-3 rounded-xl bg-white px-2.5 py-1 text-center"><div className="text-sm font-bold text-emerald-600">{candidate.compatibility === null ? '—' : `${candidate.compatibility}%`}</div><div className="text-[9px] text-gray-600">{candidate.compatibility === null ? 'incomplete' : 'match'}</div></div>
                 </div>
                 <div className="p-4">
-                  <div className="mb-3 flex items-center gap-2"><span className="tag text-xs">{candidate.personality}</span></div>
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <span className="tag text-xs">{candidate.personality}</span>
+                    {candidate.identityVerified && <span className="rounded-full bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-800">✓ Identity Verified</span>}
+                    {candidate.role === 'TRAVEL_AGENT' && <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800">Verified Organizer</span>}
+                  </div>
                   <p className="mb-3 line-clamp-2 text-xs leading-relaxed text-gray-600">{candidate.bio}</p>
                   <div className="mb-4 flex flex-wrap gap-1.5">{candidate.interests.slice(0, 4).map((interest) => <span key={interest} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{interest}</span>)}</div>
                   <button className="w-full rounded-xl py-2.5 text-sm font-semibold" disabled={pendingActions.has(candidate.id)} style={connected.has(candidate.id) ? { background: '#F0FDF4', color: '#059669', border: '1px solid #A7F3D0' } : { background: '#111111', color: 'white' }} onClick={() => void handleConnect(candidate.id)}>{pendingActions.has(candidate.id) ? 'Sending…' : connected.has(candidate.id) ? '✓ Connection requested' : 'Connect →'}</button>
