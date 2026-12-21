@@ -20,7 +20,7 @@ export default function LoadingScreen({ visible }: LoadingScreenProps) {
   ];
 
   return (
-    <div className="loading-screen" role="status" aria-live="polite" aria-label="Loading ALONGO">
+    <div className="loading-screen" role="status" aria-live="polite" aria-label="Loading FELLO">
       <div className="loading-card" aria-hidden="true">
         <div className="loading-glow" />
         <div className="travel-path" />
@@ -80,7 +80,7 @@ export default function LoadingScreen({ visible }: LoadingScreenProps) {
       </div>
 
       <div className="loading-copy">
-        <div className="loading-kicker">ALONGO</div>
+        <div className="loading-kicker">FELLO</div>
         <h2>Loading your next adventure</h2>
         <div className="loading-bar">
           <span />

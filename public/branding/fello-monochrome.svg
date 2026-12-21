@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="520" height="120" viewBox="0 0 520 120" role="img" aria-labelledby="title desc">
-  <title id="title">ALONGO monochrome</title>
-  <desc id="desc">ALONGO monochrome horizontal logo</desc>
+  <title id="title">FELLO monochrome</title>
+  <desc id="desc">FELLO monochrome horizontal logo</desc>
   <g fill="#171A19" transform="translate(12 14) scale(.42)">
     <path d="M0 0h73c31 0 44 7 63 25l30 28c12 11 20 15 40 15h60v36h-67c-32 0-48-8-69-28l-29-27c-12-11-20-13-38-13H0z"/>
     <path d="M0 177h72c19 0 27-3 39-14l29-27c21-20 37-28 69-28h57v36h-50c-20 0-28 4-40 15l-29 27c-19 18-32 25-63 25H0z"/>
   </g>
-  <text x="158" y="82" text-anchor="start" font-family="Arial, Helvetica, sans-serif" font-size="58" font-weight="500" letter-spacing="8" fill="#171A19">ALONGO</text>
+  <text x="158" y="82" text-anchor="start" font-family="Arial, Helvetica, sans-serif" font-size="58" font-weight="500" letter-spacing="8" fill="#171A19">FELLO</text>
 </svg>

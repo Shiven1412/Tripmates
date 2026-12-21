@@ -108,7 +108,7 @@ export default function Auth() {
         <div className="absolute inset-0" style={{ background: 'linear-gradient(135deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.6) 100%)' }} />
 
         <div className="relative z-10 flex flex-col justify-between p-12 text-white w-full">
-          <button type="button" className="w-fit cursor-pointer p-0" onClick={() => navigate('/')} aria-label="ALONGO home">
+          <button type="button" className="w-fit cursor-pointer p-0" onClick={() => navigate('/')} aria-label="FELLO home">
             <AppLogo dark className="h-10 w-auto" />
           </button>
 
@@ -145,12 +145,12 @@ export default function Auth() {
       {/* Right panel */}
       <div className="w-full lg:w-1/2 flex flex-col justify-center px-6 py-16 lg:px-16 bg-slate-950/95">
         <div className="max-w-md w-full mx-auto">
-          <button type="button" className="mb-10 w-fit cursor-pointer p-0 lg:hidden" onClick={() => navigate('/')} aria-label="ALONGO home">
+          <button type="button" className="mb-10 w-fit cursor-pointer p-0 lg:hidden" onClick={() => navigate('/')} aria-label="FELLO home">
             <AppLogo dark className="h-10 w-auto" />
           </button>
 
           <h1 className="font-bold text-3xl mb-2 text-white" style={{ letterSpacing: '-0.02em' }}>
-            {mode === 'login' ? 'Welcome back' : 'Join ALONGO'}
+            {mode === 'login' ? 'Welcome back' : 'Join FELLO'}
           </h1>
           <p className="mb-8 text-slate-300">
             {mode === 'login' ? 'Sign in to continue your adventure' : 'Find your perfect travel companions'}

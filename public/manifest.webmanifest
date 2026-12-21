@@ -1,7 +1,7 @@
 {
-  "name": "ALONGO",
-  "short_name": "ALONGO",
-  "description": "ALONGO connects compatible travelers who want to experience things together.",
+  "name": "FELLO",
+  "short_name": "FELLO",
+  "description": "FELLO connects compatible travelers who want to experience things together.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -10,7 +10,7 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/branding/alongo-symbol.svg?v=2",
+      "src": "/branding/fello-symbol.svg?v=2",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"

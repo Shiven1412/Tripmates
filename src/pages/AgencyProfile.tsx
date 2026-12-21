@@ -49,7 +49,7 @@ export default function AgencyProfile() {
               <section className="mt-5 rounded-3xl bg-gradient-to-br from-[#07352F] to-[#08A990] p-6 text-white md:p-8">
                 <span className="inline-flex rounded-full bg-white/15 px-3 py-1 text-xs font-bold">✓ Agency Verified</span>
                 <h1 className="mt-4 text-3xl font-black">{agency.display_name}</h1>
-                <p className="mt-2 text-sm text-white/80">ALONGO agency profile · Approved business</p>
+                <p className="mt-2 text-sm text-white/80">FELLO agency profile · Approved business</p>
                 <div className="mt-5 flex flex-wrap gap-3">
                   {agency.website && <a href={agency.website} target="_blank" rel="noreferrer" className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-[#07352F]">Visit website ↗</a>}
                   {agency.social_links.map((url) => <a key={url} href={url} target="_blank" rel="noreferrer" className="rounded-full border border-white/40 px-4 py-2 text-sm font-semibold text-white">Social link ↗</a>)}

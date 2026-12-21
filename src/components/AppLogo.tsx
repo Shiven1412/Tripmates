@@ -22,15 +22,15 @@ export default function AppLogo({ compact = false, dark, className = '' }: AppLo
 
   const useDarkVariant = dark ?? isDarkTheme;
   const src = compact
-    ? '/branding/alongo-symbol.svg?v=2'
+    ? '/branding/fello-symbol.svg?v=2'
     : useDarkVariant
-      ? '/branding/alongo-logo-dark.svg?v=2'
-      : '/branding/alongo-logo.svg?v=2';
+      ? '/branding/fello-logo-dark.svg?v=2'
+      : '/branding/fello-logo.svg?v=2';
 
   return (
     <img
       src={src}
-      alt="ALONGO"
+      alt="FELLO"
       className={compact ? `h-10 w-10 shrink-0 object-contain ${className}` : `h-12 w-auto shrink-0 object-contain ${className}`}
     />
   );

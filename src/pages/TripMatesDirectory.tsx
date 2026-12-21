@@ -46,7 +46,7 @@ export default function TripMatesDirectory() {
     let active = true;
     const load = async () => {
       if (!supabase || !currentUser) {
-        setError('Sign in to discover ALONGO travelers.');
+        setError('Sign in to discover FELLO travelers.');
         setLoading(false);
         return;
       }
@@ -74,7 +74,7 @@ export default function TripMatesDirectory() {
     };
     void load().catch((loadError: unknown) => {
       if (!active) return;
-      setError(loadError instanceof Error ? loadError.message : 'Could not load ALONGO travelers.');
+      setError(loadError instanceof Error ? loadError.message : 'Could not load FELLO travelers.');
       setLoading(false);
     });
     return () => { active = false; };
@@ -202,7 +202,7 @@ export default function TripMatesDirectory() {
         {notice && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
         {blockedIds.size > 0 && <p className="mb-4 text-xs text-slate-500">Blocked travelers are hidden from discovery ({blockedIds.size}). Manage blocks in Safety settings.</p>}
 
-        {loading ? <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading ALONGO travelers…</div>
+        {loading ? <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading FELLO travelers…</div>
           : error && travelers.length === 0 ? <div className="rounded-3xl border border-rose-200 bg-rose-50 p-8 text-sm text-rose-800">Traveler discovery could not be loaded.</div>
             : filtered.length === 0 ? <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center"><h2 className="text-xl font-bold text-slate-900">No travelers match these filters</h2><p className="mt-2 text-sm text-slate-500">Adjust your search or check back as more travelers complete their profiles.</p></div>
               : (

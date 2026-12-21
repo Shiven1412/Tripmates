@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ALONGO Services",
+  title: "FELLO Services",
   description:
-    "Provider marketplace for homes, rides, tours, and travel services built on the ALONGO platform with role-based access control.",
+    "Provider marketplace for homes, rides, tours, and travel services built on the FELLO platform with role-based access control.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

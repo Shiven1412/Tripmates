@@ -151,7 +151,7 @@ const fallbackWeather = (location: string) => {
 };
 
 const buildPrompt = (location: string, context: Record<string, unknown> = {}) => `
-You are ALONGO AI. Return valid JSON only with keys: bestSeason, weatherSummary, nextThreeMonthsForecast, travelTips, bestActivities.
+You are FELLO AI. Return valid JSON only with keys: bestSeason, weatherSummary, nextThreeMonthsForecast, travelTips, bestActivities.
 Location: ${normalizeLocation(location)}
 Context: ${JSON.stringify(context)}
 Requirements:
@@ -435,7 +435,7 @@ const APP_HELP = [
   {
     title: 'Admin dashboard',
     phrases: ['admin dashboard', 'access admin', 'open admin', 'admin page', 'admin panel'],
-    content: 'The Admin Dashboard route is /admin. If your authenticated Supabase profile has role ADMIN, open Travel Services → Admin Dashboard or enter /admin in the address bar after signing in. If access is denied, ask the ALONGO project administrator to assign ADMIN to your own public.profiles.role row; do not change roles using a public client or another user account. The dashboard includes the private identity verification review queue.',
+    content: 'The Admin Dashboard route is /admin. If your authenticated Supabase profile has role ADMIN, open Travel Services → Admin Dashboard or enter /admin in the address bar after signing in. If access is denied, ask the FELLO project administrator to assign ADMIN to your own public.profiles.role row; do not change roles using a public client or another user account. The dashboard includes the private identity verification review queue.',
   },
   {
     title: 'Discover and join trips',
@@ -512,18 +512,18 @@ export async function chatWithTripMates(input: {
   const inAppHelp = findAppHelp(lastQuestion);
   if (inAppHelp) return inAppHelp;
 
-  const history = input.messages.slice(-12).map((message) => `${message.role === 'user' ? 'Traveler' : 'ALONGO AI'}: ${message.content.slice(0, 1200)}`).join('\n');
+  const history = input.messages.slice(-12).map((message) => `${message.role === 'user' ? 'Traveler' : 'FELLO AI'}: ${message.content.slice(0, 1200)}`).join('\n');
   const help = getRelevantAppHelp(input.messages);
-  const prompt = `You are ALONGO AI, the in-app product guide and travel planner for ALONGO. Answer the actual latest question specifically, using recent conversation context. If the user asks how to use ALONGO, prefer the supplied product documentation and name the exact page/navigation labels. If app docs do not answer, say so and give the correct route if known rather than inventing a feature. For travel planning, give tailored, practical advice and ask at most one relevant follow-up. Never claim to book, verify identity, or know live conditions unless connected data is supplied. Direct official-source checks for visas, safety, health, and transport rules.\nRelevant ALONGO feature guide:\n${help.join('\n') || 'No directly matched help article; answer from the app context or state that you are unsure.'}\nTraveler profile: ${JSON.stringify(input.profile ?? {})}\nConversation:\n${history}\nALONGO AI:`;
+  const prompt = `You are FELLO AI, the in-app product guide and travel planner for FELLO. Answer the actual latest question specifically, using recent conversation context. If the user asks how to use FELLO, prefer the supplied product documentation and name the exact page/navigation labels. If app docs do not answer, say so and give the correct route if known rather than inventing a feature. For travel planning, give tailored, practical advice and ask at most one relevant follow-up. Never claim to book, verify identity, or know live conditions unless connected data is supplied. Direct official-source checks for visas, safety, health, and transport rules.\nRelevant FELLO feature guide:\n${help.join('\n') || 'No directly matched help article; answer from the app context or state that you are unsure.'}\nTraveler profile: ${JSON.stringify(input.profile ?? {})}\nConversation:\n${history}\nFELLO AI:`;
   try {
     return await requestGemini(prompt, { temperature: 0.65, maxOutputTokens: 500 });
   } catch (error) {
-    console.warn('ALONGO AI chat unavailable; using local response.', error);
+    console.warn('FELLO AI chat unavailable; using local response.', error);
     const lastMessage = lastQuestion.toLowerCase();
     const connectionIssue = error instanceof Error ? error.message : '';
     const networkNotice = /network security gateway|generativelanguage\.googleapis\.com|TLS certificate/i.test(connectionIssue)
-      ? 'Your network security policy is blocking Gemini; I’m answering from the built-in ALONGO guide instead. Ask your IT team for approved access to Google Gemini.'
-      : 'Live AI is temporarily unavailable; I’m answering from the built-in ALONGO guide instead.';
+      ? 'Your network security policy is blocking Gemini; I’m answering from the built-in FELLO guide instead. Ask your IT team for approved access to Google Gemini.'
+      : 'Live AI is temporarily unavailable; I’m answering from the built-in FELLO guide instead.';
     if (lastMessage.includes('admin')) return APP_HELP.find((entry) => entry.title === 'Admin dashboard')!.content;
     if (lastMessage.includes('weather') || lastMessage.includes('forecast')) {
       return `${networkNotice} For live weather, open Create Trip → Destination and select “Check weather” after entering a city. Seasonal guidance and a 3-day forecast are shown there. Current conditions change quickly; which destination do you want to check?`;

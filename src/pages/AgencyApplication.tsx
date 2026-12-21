@@ -258,7 +258,7 @@ export default function AgencyApplication() {
         <p className="tag">Travel agency</p>
         <h1 className="mt-3 text-3xl font-bold text-slate-900">Register an agency</h1>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-600">
-          Agencies are separate business profiles. ALONGO manually reviews business details and private documents; no identity or business verification is claimed until review is completed.
+          Agencies are separate business profiles. FELLO manually reviews business details and private documents; no identity or business verification is claimed until review is completed.
         </p>
         {!supabase && <Notice tone="error">Supabase is not configured. Agency applications are unavailable.</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
@@ -333,7 +333,7 @@ export default function AgencyApplication() {
                 )}
                 <label className="mt-5 flex items-start gap-3 rounded-xl border border-slate-200 p-4 text-sm text-slate-700">
                   <input type="checkbox" checked={termsAccepted} onChange={(event) => setTermsAccepted(event.target.checked)} className="mt-1 accent-emerald-600" />
-                  <span>I confirm that I am authorised to submit this application and accept the ALONGO agency terms for manual review and beta publishing.</span>
+                  <span>I confirm that I am authorised to submit this application and accept the FELLO agency terms for manual review and beta publishing.</span>
                 </label>
                 <p className="mt-4 text-xs leading-relaxed text-slate-500">Documents are stored in a private bucket. Access is limited to this agency's representatives and authorised administrators through short-lived signed links. Never upload documents you are not authorised to share.</p>
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-3">

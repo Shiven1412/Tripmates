@@ -216,7 +216,7 @@ export const marketplaceItems = [
 ];
 
 export const mapPoints = [
-  { name: 'ALONGO Meetup', type: 'Trip', lat: 30.3165, lng: 78.0322 },
+  { name: 'FELLO Meetup', type: 'Trip', lat: 30.3165, lng: 78.0322 },
   { name: 'Hotel District', type: 'Hotel', lat: 31.1048, lng: 77.1734 },
   { name: 'Cab Hub', type: 'Cab', lat: 28.6139, lng: 77.209 },
   { name: 'Scooty Stand', type: 'Scooty', lat: 12.9716, lng: 77.5946 },

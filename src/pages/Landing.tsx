@@ -94,7 +94,7 @@ export default function Landing() {
               Find your next trip →
             </button>
             <button className="btn-outline border border-white/30 bg-white/5 px-6 py-3.5 text-sm text-white shadow-[0_20px_60px_rgba(0,0,0,0.18)] backdrop-blur-sm hover:bg-white hover:text-slate-950 md:px-8 md:py-4 md:text-base" onClick={() => navigate(isAuthenticated() ? '/ai-assistant' : '/auth')}>
-              Ask ALONGO AI
+              Ask FELLO AI
             </button>
           </div>
 
@@ -112,7 +112,7 @@ export default function Landing() {
 
       {user && <section className="bg-gradient-to-b from-emerald-50 to-slate-50 py-14">
         <div className="mx-auto max-w-7xl px-6">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><span className="tag">Your ALONGO home</span><h2 className="mt-3 text-2xl font-bold md:text-3xl">Welcome back, {user.fullName.split(' ')[0]} ✨</h2><p className="mt-1 text-sm text-slate-600">Picked for your {user.travelPersonality || 'travel'} style · {user.interests?.slice(0, 2).join(' + ') || 'discover new interests'}</p></div><div className="flex gap-2"><button type="button" onClick={() => navigate('/ai-assistant')} className="rounded-full border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800">Ask ALONGO AI</button><button type="button" onClick={() => navigate('/discover')} className="btn-primary px-4 py-2.5 text-sm">Discover trips →</button></div></div>
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4"><div><span className="tag">Your FELLO home</span><h2 className="mt-3 text-2xl font-bold md:text-3xl">Welcome back, {user.fullName.split(' ')[0]} ✨</h2><p className="mt-1 text-sm text-slate-600">Picked for your {user.travelPersonality || 'travel'} style · {user.interests?.slice(0, 2).join(' + ') || 'discover new interests'}</p></div><div className="flex gap-2"><button type="button" onClick={() => navigate('/ai-assistant')} className="rounded-full border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800">Ask FELLO AI</button><button type="button" onClick={() => navigate('/discover')} className="btn-primary px-4 py-2.5 text-sm">Discover trips →</button></div></div>
           {featuredTrips.length ? <div className="relative overflow-hidden rounded-[30px] border border-slate-200 bg-white shadow-sm">
             {(() => { const trip = featuredTrips[featuredIndex % featuredTrips.length]; return <div className="grid md:grid-cols-[1.1fr_0.9fr]">
               <div className="relative min-h-[280px] bg-slate-200 md:min-h-[360px]">{trip.cover_image ? <img src={trip.cover_image} alt={trip.title} className="absolute inset-0 h-full w-full object-cover"/> : <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-emerald-200 to-sky-200 text-6xl">🧭</div>}<span className="absolute left-5 top-5 rounded-full bg-slate-950/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">Featured group · {trip.trip_type || 'Adventure'}</span></div>
@@ -124,7 +124,7 @@ export default function Landing() {
 
       <section className="mx-auto max-w-6xl px-6 py-24">
         <div className="mb-16 text-center">
-          <span className="tag mb-4">How ALONGO Works</span>
+          <span className="tag mb-4">How FELLO Works</span>
           <h2 className="mt-4 font-serif text-4xl md:text-5xl" style={{ letterSpacing: '-0.02em' }}>
             Four steps to your<br /><em>perfect travel crew</em>
           </h2>
@@ -269,7 +269,7 @@ export default function Landing() {
 
       <footer className="border-t border-slate-200 bg-white py-8">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-6 text-sm text-slate-500 md:flex-row">
-          <span>© 2026 ALONGO. We match travelers, not just destinations.</span>
+          <span>© 2026 FELLO. We match travelers, not just destinations.</span>
           <div className="flex gap-5"><button type="button" onClick={() => navigate('/safety')} className="hover:text-slate-900">Safety</button><button type="button" onClick={() => navigate('/profile')} className="hover:text-slate-900">Your profile</button></div>
         </div>
       </footer>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alongo-cache-v2';
+const CACHE_NAME = 'fello-cache-v2';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
