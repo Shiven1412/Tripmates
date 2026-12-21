@@ -11,7 +11,7 @@ type NavProps = {
 
 const primaryNavItems = [
   { label: 'Discover', to: '/discover', icon: '🔍' },
-  { label: 'TripMates', to: '/tripmates', icon: '👥' },
+  { label: 'Travelers', to: '/tripmates', icon: '👥' },
   { label: 'Trips', to: '/trips', icon: '✈️' },
   { label: 'Messages', to: '/messages', icon: '✉️' },
   { label: 'Join requests', to: '/trip-requests', icon: '📨' },
@@ -33,7 +33,7 @@ const serviceNavItems = [
 const mobileItems = [
   { label: 'Discover', to: '/discover', icon: '🔍' },
   { label: 'Trips', to: '/trips', icon: '✈️' },
-  { label: 'TripMates', to: '/tripmates', icon: '👥' },
+  { label: 'Travelers', to: '/tripmates', icon: '👥' },
   { label: 'Messages', to: '/messages', icon: '✉️' },
   { label: 'Profile', to: '/profile', icon: '👤' },
 ];
@@ -144,14 +144,11 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
         <nav className="app-navbar fixed top-0 left-0 right-0 z-50 glass border-b border-white/10">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 md:px-6">
             <div className="flex flex-1 items-center justify-start">
-              <NavLink to="/" aria-label="TripMates home" className="flex items-center gap-2 text-decoration-none">
-                <AppLogo compact dark={!darkMode} className="scale-110" />
+              <NavLink to="/" aria-label="ALONGO home" className="flex items-center gap-2 text-decoration-none">
+                <AppLogo dark={darkMode} className="h-10 max-w-[190px] scale-100" />
               </NavLink>
             </div>
-
-            <div className="hidden md:flex md:flex-1 md:items-center md:justify-center">
-              <span className="text-sm font-semibold tracking-[0.2em] text-slate-700 uppercase">TripMates</span>
-            </div>
+            <div className="hidden md:flex md:flex-1" />
 
             <div className="flex flex-1 items-center justify-end gap-2">
               <button type="button" onClick={() => setDarkMode((mode) => !mode)} className="h-9 w-9 rounded-xl border border-slate-200 bg-white/80 text-sm shadow-sm md:h-10 md:w-10" aria-label={`Switch to ${darkMode ? 'light' : 'dark'} mode`}>{darkMode ? '☀' : '☾'}</button>
@@ -164,19 +161,15 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
           <nav className="app-navbar fixed top-0 left-0 right-0 z-50 glass border-b border-white/10">
             <div className="mx-auto flex h-16 max-w-[100vw] items-center justify-between px-4 md:px-6">
               <div className="flex flex-1 items-center justify-start gap-3 md:hidden">
-                <NavLink to="/dashboard" aria-label="TripMates dashboard" className="flex items-center gap-2 text-decoration-none">
-                  <AppLogo compact dark={!darkMode} className="scale-110" />
+                <NavLink to="/dashboard" aria-label="ALONGO dashboard" className="flex items-center gap-2 text-decoration-none">
+                  <AppLogo dark={darkMode} className="h-10 max-w-[170px]" />
                 </NavLink>
               </div>
 
               <div className="hidden flex-1 items-center justify-start md:flex">
-                <NavLink to="/dashboard" aria-label="TripMates dashboard" className="flex items-center gap-2 text-decoration-none">
-                  <AppLogo compact dark={!darkMode} className="scale-110" />
+                <NavLink to="/dashboard" aria-label="ALONGO dashboard" className="flex items-center gap-2 text-decoration-none">
+                  <AppLogo dark={darkMode} className="h-10 max-w-[190px]" />
                 </NavLink>
-              </div>
-
-              <div className="flex flex-1 items-center justify-center md:hidden">
-                <span className="text-base font-semibold tracking-[0.12em] text-slate-700 uppercase">TripMates</span>
               </div>
 
               <div className="hidden flex-1 items-center justify-center gap-2 lg:flex">

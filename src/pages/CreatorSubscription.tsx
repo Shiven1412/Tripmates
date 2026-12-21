@@ -186,7 +186,7 @@ export default function CreatorSubscription() {
         key: order.key_id,
         amount: order.amount,
         currency: order.currency,
-        name: 'TripMates',
+        name: 'ALONGO',
         description: plan.name,
         order_id: order.order_id,
         prefill: { email: user?.email },

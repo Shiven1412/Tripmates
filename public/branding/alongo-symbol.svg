@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="266" height="266" viewBox="0 0 266 266" role="img" aria-labelledby="title desc">
+  <title id="title">ALONGO symbol</title>
+  <desc id="desc">ALONGO connected route symbol</desc>
+  <rect width="266" height="266" rx="52" fill="#171A19"/>
+  <g transform="translate(33 44) scale(.72)">
+    <path fill="#08A990" d="M0 0h73c31 0 44 7 63 25l30 28c12 11 20 15 40 15h60v36h-67c-32 0-48-8-69-28l-29-27c-12-11-20-13-38-13H0z"/>
+    <path fill="#F6F4EE" d="M0 177h72c19 0 27-3 39-14l29-27c21-20 37-28 69-28h57v36h-50c-20 0-28 4-40 15l-29 27c-19 18-32 25-63 25H0z"/>
+  </g>
+</svg>

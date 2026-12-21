@@ -21,7 +21,7 @@ export default function AIAssistant() {
   const user = useCurrentUser();
   const navigate = useNavigate();
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: 'assistant', content: `Hi${user?.fullName ? ` ${user.fullName.split(' ')[0]}` : ''}! I’m your TripMates travel assistant. I can help plan itineraries, compare destinations, and think through budgets. What are you planning?` },
+    { role: 'assistant', content: `Hi${user?.fullName ? ` ${user.fullName.split(' ')[0]}` : ''}! I’m your ALONGO travel assistant. I can help plan itineraries, compare destinations, and think through budgets. What are you planning?` },
   ]);
   const [messageDraft, setMessageDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -81,13 +81,13 @@ export default function AIAssistant() {
     <main className="min-h-screen bg-slate-50 px-4 pb-24 pt-24 md:px-6 md:pb-10">
       <div className="mx-auto max-w-7xl">
         <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
-          <div><span className="tag">TripMates AI</span><h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">Your travel co-pilot</h1><p className="mt-2 max-w-2xl text-sm text-slate-600">Get trip planning help, destination context, weather-aware ideas, and recommendations based on your travel profile.</p></div>
+          <div><span className="tag">ALONGO AI</span><h1 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">Your travel co-pilot</h1><p className="mt-2 max-w-2xl text-sm text-slate-600">Get trip planning help, destination context, weather-aware ideas, and recommendations based on your travel profile.</p></div>
           <button type="button" onClick={() => navigate('/create-trip')} className="btn-primary px-5 py-3 text-sm">Create a trip →</button>
         </header>
 
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(420px,0.9fr)]">
           <section className="flex min-h-[620px] flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-            <header className="flex items-center gap-3 border-b border-slate-200 px-5 py-4"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-xl">✦</div><div><h2 className="font-bold text-slate-900">Ask TripMates AI</h2><p className="text-xs text-slate-500">Travel planning chat</p></div><span className="ml-auto rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">Profile-aware</span></header>
+            <header className="flex items-center gap-3 border-b border-slate-200 px-5 py-4"><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-xl">✦</div><div><h2 className="font-bold text-slate-900">Ask ALONGO AI</h2><p className="text-xs text-slate-500">Travel planning chat</p></div><span className="ml-auto rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">Profile-aware</span></header>
             <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50/70 p-4 md:p-5">
               {messages.map((message, index) => <div key={`${message.role}-${index}`} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-relaxed ${message.role === 'user' ? 'rounded-br-md bg-slate-900 text-white' : 'rounded-bl-md border border-slate-200 bg-white text-slate-700 shadow-sm'}`}>{message.content}</div></div>)}
               {sending && <div className="flex justify-start"><div className="rounded-2xl rounded-bl-md border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500">Thinking through your trip…</div></div>}

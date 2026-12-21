@@ -41,11 +41,11 @@ export default function Home() {
         <div className="flex items-center justify-between rounded-full border border-black/5 bg-white/80 px-5 py-3 shadow-[0_8px_30px_rgba(17,17,17,0.04)] backdrop-blur-sm">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#111111] text-sm font-bold text-white">
-              T
+              A
             </div>
             <div>
               <p className="text-sm font-semibold tracking-[0.2em] text-[#111111]/70 uppercase">
-                TripMates
+                ALONGO
               </p>
               <p className="text-xs text-[#111111]/50">Services</p>
             </div>
@@ -69,10 +69,10 @@ export default function Home() {
               Shared platform architecture
             </div>
             <h1 className="max-w-xl text-5xl font-semibold tracking-[-0.06em] text-[#111111] sm:text-6xl">
-              The travel services layer for every TripMates journey.
+              The travel services layer for every ALONGO journey.
             </h1>
             <p className="mt-6 max-w-lg text-lg leading-8 text-[#3a3a3a]">
-              Built to help travelers discover verified local providers while keeping provider operations, bookings, and trust data connected to the same TripMates backend.
+              Built to help travelers discover verified local providers while keeping provider operations, bookings, and trust data connected to the same ALONGO backend.
             </p>
             <div className="mt-8 flex flex-wrap gap-4">
               <button className="rounded-full bg-[#10b981] px-6 py-3 text-sm font-semibold text-white shadow-[0_16px_40px_rgba(16,185,129,0.35)] transition hover:bg-[#059669]">
@@ -104,7 +104,7 @@ export default function Home() {
                     <p className="text-xs uppercase tracking-[0.12em] text-[#111111]/50">
                       Provider dashboard
                     </p>
-                    <h2 className="mt-2 text-2xl font-semibold">TripMates Services</h2>
+                    <h2 className="mt-2 text-2xl font-semibold">ALONGO Services</h2>
                   </div>
                   <span className="rounded-full bg-[#ecfdf5] px-2.5 py-1 text-xs font-semibold text-[#047857]">
                     Verified
@@ -270,7 +270,7 @@ export default function Home() {
         <div className="flex flex-col gap-4 rounded-[30px] border border-black/5 bg-white p-6 shadow-[0_10px_25px_rgba(17,17,17,0.04)] md:flex-row md:items-center md:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#111111]/50">
-              TripMates Services
+              ALONGO Services
             </p>
             <h3 className="mt-2 text-2xl font-semibold tracking-[-0.05em] text-[#111111]">
               Launch a trusted provider marketplace.

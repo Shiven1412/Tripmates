@@ -113,7 +113,7 @@ export default function Onboarding() {
           <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center cursor-pointer" onClick={() => navigate('/')}>
             <span className="text-emerald-300 text-sm font-bold">T</span>
           </div>
-          <span className="font-bold text-white">TripMates</span>
+          <span className="font-bold text-white">ALONGO</span>
         </div>
 
         <div className="mb-8">

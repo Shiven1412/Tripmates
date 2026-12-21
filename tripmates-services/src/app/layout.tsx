@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TripMates Services",
+  title: "ALONGO Services",
   description:
-    "Provider marketplace for homes, rides, tours, and travel services built on a shared TripMates backend with role-based access control.",
+    "Provider marketplace for homes, rides, tours, and travel services built on the ALONGO platform with role-based access control.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import AppLogo from '../components/AppLogo';
 import { signInWithEmail, signUpWithEmail, useCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 
@@ -107,12 +108,9 @@ export default function Auth() {
         <div className="absolute inset-0" style={{ background: 'linear-gradient(135deg, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.6) 100%)' }} />
 
         <div className="relative z-10 flex flex-col justify-between p-12 text-white w-full">
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/')}>
-            <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center border border-white/30">
-              <span className="font-bold text-sm">T</span>
-            </div>
-            <span className="font-bold text-xl">TripMates</span>
-          </div>
+          <button type="button" className="w-fit cursor-pointer p-0" onClick={() => navigate('/')} aria-label="ALONGO home">
+            <AppLogo dark className="h-10 w-auto" />
+          </button>
 
           <div>
             <h2 className="font-serif text-4xl mb-4" style={{ letterSpacing: '-0.02em' }}>
@@ -147,15 +145,12 @@ export default function Auth() {
       {/* Right panel */}
       <div className="w-full lg:w-1/2 flex flex-col justify-center px-6 py-16 lg:px-16 bg-slate-950/95">
         <div className="max-w-md w-full mx-auto">
-          <div className="flex items-center gap-2 mb-10 lg:hidden cursor-pointer" onClick={() => navigate('/')}>
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-              <span className="text-emerald-300 text-sm font-bold">T</span>
-            </div>
-            <span className="font-bold text-lg text-white">TripMates</span>
-          </div>
+          <button type="button" className="mb-10 w-fit cursor-pointer p-0 lg:hidden" onClick={() => navigate('/')} aria-label="ALONGO home">
+            <AppLogo dark className="h-10 w-auto" />
+          </button>
 
           <h1 className="font-bold text-3xl mb-2 text-white" style={{ letterSpacing: '-0.02em' }}>
-            {mode === 'login' ? 'Welcome back' : 'Join TripMates'}
+            {mode === 'login' ? 'Welcome back' : 'Join ALONGO'}
           </h1>
           <p className="mb-8 text-slate-300">
             {mode === 'login' ? 'Sign in to continue your adventure' : 'Find your perfect travel companions'}

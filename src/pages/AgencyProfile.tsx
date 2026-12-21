@@ -42,14 +42,14 @@ export default function AgencyProfile() {
   return (
     <main className="min-h-screen bg-slate-50 px-4 pb-24 pt-24 md:px-6 md:pb-10">
       <div className="mx-auto max-w-4xl">
-        <Link to="/tripmates" className="text-sm font-semibold text-emerald-800 underline">← Back to TripMates</Link>
+        <Link to="/tripmates" className="text-sm font-semibold text-emerald-800 underline">← Back to travelers</Link>
         {loading ? <p className="mt-6 rounded-2xl bg-white p-8 text-center text-sm text-slate-500">Loading agency profile…</p>
           : error ? <p role="alert" className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-800">{error}</p>
             : agency && <>
               <section className="mt-5 rounded-3xl bg-gradient-to-br from-[#07352F] to-[#08A990] p-6 text-white md:p-8">
                 <span className="inline-flex rounded-full bg-white/15 px-3 py-1 text-xs font-bold">✓ Agency Verified</span>
                 <h1 className="mt-4 text-3xl font-black">{agency.display_name}</h1>
-                <p className="mt-2 text-sm text-white/80">TripMates agency profile · Approved business</p>
+                <p className="mt-2 text-sm text-white/80">ALONGO agency profile · Approved business</p>
                 <div className="mt-5 flex flex-wrap gap-3">
                   {agency.website && <a href={agency.website} target="_blank" rel="noreferrer" className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-[#07352F]">Visit website ↗</a>}
                   {agency.social_links.map((url) => <a key={url} href={url} target="_blank" rel="noreferrer" className="rounded-full border border-white/40 px-4 py-2 text-sm font-semibold text-white">Social link ↗</a>)}

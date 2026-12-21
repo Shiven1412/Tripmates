@@ -68,7 +68,7 @@ export default function Footer() {
 
       <div className="border-t border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-950">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-6 py-4 text-sm text-slate-500 dark:text-slate-300 sm:flex-row">
-          <span>© 2026 TripMates. Built for every journey.</span>
+          <span>© 2026 ALONGO. Built for every journey.</span>
           <div className="flex items-center gap-4">
             <span>Privacy-first</span>
             <span>Verified travelers</span>

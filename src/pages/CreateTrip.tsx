@@ -299,7 +299,7 @@ export default function CreateTrip() {
         setTripListError(error instanceof Error ? error.message : 'Could not refresh your trip list.');
       }
       setActiveTab('Drafts');
-      setSaveNotice('Draft saved to your TripMates account.');
+      setSaveNotice('Draft saved to your ALONGO account.');
       if (leaveComposer) setShowComposer(false);
     } catch (error) {
       setPublishError(error instanceof Error ? error.message : 'Could not save your trip draft.');
@@ -611,7 +611,7 @@ export default function CreateTrip() {
             <div className="rounded-3xl border border-slate-200 bg-white p-6">
               <h3 className="text-lg font-semibold text-slate-900">Bookings are not included</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                TripMates does not book accommodation or transport. Set your expected cost in the budget step and arrange providers independently.
+                ALONGO does not book accommodation or transport. Set your expected cost in the budget step and arrange providers independently.
               </p>
             </div>
           </div>
@@ -820,7 +820,7 @@ export default function CreateTrip() {
                   <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="traveler-panel-title" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowTravelerPanel(false); }}>
                     <section className="max-h-[85vh] w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl">
                       <header className="flex items-center justify-between border-b border-slate-200 p-5">
-                        <div><h3 id="traveler-panel-title" className="text-lg font-bold text-slate-900">Explore travelers</h3><p className="mt-1 text-sm text-slate-500">Public profiles from the TripMates community</p></div>
+                        <div><h3 id="traveler-panel-title" className="text-lg font-bold text-slate-900">Explore travelers</h3><p className="mt-1 text-sm text-slate-500">Public profiles from the ALONGO community</p></div>
                         <button type="button" onClick={() => setShowTravelerPanel(false)} aria-label="Close traveler panel" className="rounded-full px-3 py-2 text-slate-500 hover:bg-slate-100">✕</button>
                       </header>
                       <div className="max-h-[65vh] space-y-3 overflow-y-auto p-5">

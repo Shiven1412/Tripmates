@@ -112,7 +112,7 @@ export default function DiscoverTrips() {
     <div className="min-h-screen bg-[#FAFAFA] pb-24 pt-16 md:pb-8">
       <div className="mx-auto max-w-7xl px-4 py-8 md:px-6">
         <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div><p className="tag mb-2">Live from the TripMates community</p><h1 className="text-3xl font-bold">Discover trips</h1><p className="mt-2 text-sm text-slate-600">Browse published groups and request to join trips that fit your plans.</p></div>
+          <div><p className="tag mb-2">Live from the ALONGO community</p><h1 className="text-3xl font-bold">Discover trips</h1><p className="mt-2 text-sm text-slate-600">Browse published groups and request to join trips that fit your plans.</p></div>
           <button className="btn-primary px-5 py-3 text-sm" onClick={() => navigate('/create-trip')}>+ Publish a trip</button>
         </div>
 
