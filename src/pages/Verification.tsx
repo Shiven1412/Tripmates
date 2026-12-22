@@ -25,12 +25,10 @@ export default function Verification() {
       if (authError || !authData.user || authData.user.id !== user.id) {
         throw authError ?? new Error('Sign in again to check verification history.');
       }
-      const { data, error: queryError } = await supabase.from('identity_verifications')
-        .select('status, submitted_at, reviewer_note')
-        .eq('user_id', authData.user.id)
-        .maybeSingle();
+      const { data, error: queryError } = await supabase.rpc('get_my_identity_verification_status');
       if (queryError) throw queryError;
-      if (active) setRecord(data as LegacyVerification | null);
+      const row = Array.isArray(data) ? data[0] ?? null : data;
+      if (active) setRecord(row as LegacyVerification | null);
     };
     void load().catch((loadError: unknown) => {
       if (active) setError(loadError instanceof Error ? loadError.message : 'Could not load identity verification status.');
