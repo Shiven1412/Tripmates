@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getCurrentUser, updateCurrentUserProfile, useCurrentUser } from '../lib/auth';
-import { fetchTripsCreatedBy, getCurrentProfile, type PublicTrip } from '../lib/supabaseData';
+import { fetchTripCompletionMetrics, getCurrentProfile } from '../lib/supabaseData';
 import { uploadImage } from '../lib/media';
 import { supabase } from '../lib/supabase';
 
@@ -46,10 +46,10 @@ function profileFormFrom(user: ReturnType<typeof useCurrentUser> | null | undefi
 
 export default function Profile() {
   const currentUser = useCurrentUser();
-  const [name, setName] = useState(currentUser?.fullName || 'TripMate');
+  const [name, setName] = useState(currentUser?.fullName || 'Traveler');
   const [form, setForm] = useState<ProfileForm>(() => profileFormFrom(currentUser));
   const [editing, setEditing] = useState(false);
-  const [tripCount, setTripCount] = useState(0);
+  const [completionMetrics, setCompletionMetrics] = useState({ completed_participant_trips: 0, completed_organized_trips: 0 });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [avatarUploadOpen, setAvatarUploadOpen] = useState(false);
@@ -76,15 +76,13 @@ export default function Profile() {
         setName(user.fullName);
         setForm(profileFormFrom(user));
       }
-      let trips: PublicTrip[];
       try {
-        trips = await fetchTripsCreatedBy(user.id);
+        const metrics = await fetchTripCompletionMetrics(user.id);
+        if (active) setCompletionMetrics(metrics);
       } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : 'Could not load your trips.');
-        return;
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Could not load completed trip counts.');
       }
       if (!active) return;
-      setTripCount(trips.length);
       const profile = await getCurrentProfile();
       if (supabase) {
         const { data: authData } = await supabase.auth.getUser();
@@ -116,7 +114,7 @@ export default function Profile() {
             : user.travelPrompts ?? {},
         };
         setForm(updated);
-        setName(updated.fullName || 'TripMate');
+        setName(updated.fullName || 'Traveler');
       }
     };
     void load();
@@ -282,8 +280,9 @@ export default function Profile() {
         </section>
         {error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
-        <div className="mb-6 grid grid-cols-2 gap-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5"><div className="text-sm text-slate-500">Trips created</div><div className="mt-1 text-2xl font-bold">{tripCount}</div></div>
+        <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5"><div className="text-sm text-slate-500">Trips completed as participant</div><div className="mt-1 text-2xl font-bold">{completionMetrics.completed_participant_trips}</div></div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5"><div className="text-sm text-slate-500">Trips successfully organized</div><div className="mt-1 text-2xl font-bold">{completionMetrics.completed_organized_trips}</div></div>
           <div className="rounded-2xl border border-slate-200 bg-white p-5"><div className="text-sm text-slate-500">Travel interests</div><div className="mt-1 text-2xl font-bold">{form.interests.length}</div></div>
         </div>
 

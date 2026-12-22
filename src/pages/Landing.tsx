@@ -86,7 +86,7 @@ export default function Landing() {
           </h1>
 
           <p className="mx-auto mb-7 max-w-xl text-sm font-light leading-relaxed text-slate-200 md:mb-10 md:text-xl">
-            Join verified travelers who share your style, budget, interests, and personality.
+            Join travelers who share your style, budget, interests, and personality.
           </p>
 
           <div className="flex flex-col justify-center gap-3 sm:flex-row">
@@ -132,7 +132,7 @@ export default function Landing() {
         <div className="grid gap-6 md:grid-cols-4">
           {[
             { step: '01', title: 'Create Profile', desc: 'Set your personality, interests, and travel style', icon: '👤' },
-            { step: '02', title: 'Verify Identity', desc: 'Aadhaar & face verification for community trust', icon: '🛡️' },
+            { step: '02', title: 'Identity checks', desc: 'Authorized provider verification will be enabled when integrated', icon: '🛡️' },
             { step: '03', title: 'Match Travelers', desc: 'AI-powered compatibility scoring finds your people', icon: '🤝' },
             { step: '04', title: 'Travel Together', desc: 'Plan, split expenses, and create lifelong memories', icon: '🌏' },
           ].map((item, i) => (
@@ -218,8 +218,8 @@ export default function Landing() {
           </h2>
           <div className="mt-12 grid grid-cols-2 gap-4 md:grid-cols-3">
             {[
-              { icon: '🪪', label: 'Aadhaar Verified' },
-              { icon: '🤳', label: 'Face Verification' },
+              { icon: '🪪', label: 'Provider checks pending' },
+              { icon: '🔐', label: 'Private verification by design' },
               { icon: '🆘', label: 'Emergency SOS' },
               { icon: '📋', label: 'Trip Consent Agreements' },
               { icon: '⭐', label: 'Community Ratings' },
@@ -227,7 +227,7 @@ export default function Landing() {
             ].map((item) => (
               <div key={item.label} className="flex items-center gap-3 rounded-2xl border border-[#D1FAE5] bg-white p-5 shadow-sm">
                 <span className="text-2xl">{item.icon}</span>
-                <span className="text-sm font-medium text-[#065F46]">✓ {item.label}</span>
+                <span className="text-sm font-medium text-[#065F46]">{item.label}</span>
               </div>
             ))}
           </div>

@@ -1,5 +1,6 @@
 import { getCurrentUser } from './auth';
 import { supabase } from './supabase';
+import { normalizeRole } from './authPolicy';
 
 export type AppTrip = {
   id: string;
@@ -119,7 +120,7 @@ export async function fetchPublishedTrips(): Promise<PublicTrip[]> {
     const organizer = organizers.get(trip.created_by);
     return {
       ...trip,
-      creator_name: organizer?.full_name || 'TripMate',
+      creator_name: organizer?.full_name || 'Traveler',
       creator_avatar: organizer?.avatar_url ?? null,
       creator_city: organizer?.city ?? null,
       member_count: counts.get(trip.id) ?? 0,
@@ -178,17 +179,66 @@ export type PublicTraveler = {
   avatar_url: string | null;
   lifestyle: Record<string, string> | null;
   identity_verified: boolean | null;
-  role: 'USER' | 'TRAVEL_AGENT' | 'ADMIN';
+  role: 'USER' | 'TRIP_ORGANIZER' | 'TRAVEL_AGENT' | 'ADMIN';
+  account_classification: 'traveler' | 'trip_organizer' | 'travel_agency';
   account_type: 'USER' | 'AGENCY';
   travel_prompts: Record<string, string> | null;
+  completed_participant_trips: number;
+  completed_organized_trips: number;
+  community_rating: number | null;
+  organizer_verified: boolean;
 };
 
 export type FriendshipState = 'NONE' | 'SENT' | 'RECEIVED' | 'FRIENDS';
+export type TripDateConflict = {
+  conflict_trip_id: string;
+  conflict_title: string;
+  conflict_start_date: string | null;
+  conflict_end_date: string | null;
+};
+
+export async function fetchTripJoinConflict(tripId: string, userId?: string): Promise<TripDateConflict | null> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!authData.user) throw new Error('Sign in to inspect trip dates.');
+  const { data, error } = await supabase.rpc('get_trip_join_conflict', {
+    p_trip_id: tripId,
+    p_user_id: userId ?? authData.user.id,
+  });
+  if (error) throw error;
+  return ((data ?? []) as TripDateConflict[])[0] ?? null;
+}
+
+export type TripCompletionMetrics = {
+  completed_participant_trips: number;
+  completed_organized_trips: number;
+};
+
+export async function fetchTripCompletionMetrics(userId: string): Promise<TripCompletionMetrics> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase
+    .from('user_trip_completion_counts')
+    .select('completed_participant_trips, completed_organized_trips')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return {
+    completed_participant_trips: Number(data?.completed_participant_trips ?? 0),
+    completed_organized_trips: Number(data?.completed_organized_trips ?? 0),
+  };
+}
+
+export async function markTripCompleted(tripId: string) {
+  if (!supabase) return { error: new Error('Supabase is not configured.') };
+  const { error } = await supabase.rpc('complete_trip', { p_trip_id: tripId });
+  return { error };
+}
 
 export async function fetchTravelers(): Promise<PublicTraveler[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.from('public_profiles')
-    .select('id, full_name, age, city, bio, travel_personality, interests, avatar_url, lifestyle, identity_verified, role, account_type, travel_prompts')
+    .select('id, full_name, age, city, bio, travel_personality, interests, avatar_url, lifestyle, identity_verified, role, account_type, account_classification, travel_prompts, completed_participant_trips, completed_organized_trips, community_rating, organizer_verified')
     .order('full_name');
   if (error) {
     console.error('Failed to load travelers', error);
@@ -198,11 +248,18 @@ export async function fetchTravelers(): Promise<PublicTraveler[]> {
     ...profile,
     lifestyle: profile.lifestyle && typeof profile.lifestyle === 'object' ? (profile.lifestyle as Record<string, string>) : null,
     identity_verified: Boolean(profile.identity_verified),
-    role: profile.role === 'TRAVEL_AGENT' ? 'TRAVEL_AGENT' : profile.role === 'ADMIN' ? 'ADMIN' : 'USER',
+    role: profile.account_classification === 'trip_organizer' ? 'TRIP_ORGANIZER' : normalizeRole(profile.role),
+    account_classification: profile.account_classification === 'travel_agency' || profile.account_classification === 'trip_organizer' ? profile.account_classification : 'traveler',
     account_type: profile.account_type === 'AGENCY' ? 'AGENCY' : 'USER',
     travel_prompts: profile.travel_prompts && typeof profile.travel_prompts === 'object' && !Array.isArray(profile.travel_prompts)
       ? profile.travel_prompts as Record<string, string>
       : null,
+    completed_participant_trips: Number(profile.completed_participant_trips ?? 0),
+    completed_organized_trips: Number(profile.completed_organized_trips ?? 0),
+    community_rating: profile.community_rating === null || profile.community_rating === undefined
+      ? null
+      : Number(profile.community_rating),
+    organizer_verified: Boolean(profile.organizer_verified),
   })) as PublicTraveler[];
 }
 
@@ -369,7 +426,7 @@ export async function fetchTripById(tripId: string): Promise<PublicTrip | null> 
   if (trip.created_by) approvedMemberIds.add(trip.created_by);
   return {
     ...trip,
-    creator_name: profileResult.data?.full_name || 'TripMate',
+    creator_name: profileResult.data?.full_name || 'Traveler',
     creator_avatar: profileResult.data?.avatar_url ?? null,
     creator_city: profileResult.data?.city ?? null,
     member_count: approvedMemberIds.size,
@@ -390,7 +447,7 @@ export async function fetchTripMembers(tripId: string): Promise<TripMember[]> {
   const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
   return membershipRows.map((member) => {
     const profile = profileById.get(member.user_id);
-    return { id: member.user_id, full_name: profile?.full_name || 'TripMate', city: profile?.city ?? null, avatar_url: profile?.avatar_url ?? null, upi_id: profile?.upi_id ?? null, role: member.role };
+    return { id: member.user_id, full_name: profile?.full_name || 'Traveler', city: profile?.city ?? null, avatar_url: profile?.avatar_url ?? null, upi_id: profile?.upi_id ?? null, role: member.role };
   });
 }
 
@@ -410,7 +467,7 @@ export async function fetchTripLiveLocations(tripId: string): Promise<TripLiveLo
   const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
   return rows.map((row) => ({
     ...row,
-    full_name: profileById.get(row.user_id)?.full_name || 'TripMate',
+    full_name: profileById.get(row.user_id)?.full_name || 'Traveler',
     avatar_url: profileById.get(row.user_id)?.avatar_url ?? null,
   })) as TripLiveLocation[];
 }
@@ -503,9 +560,9 @@ export async function fetchTripExpenses(tripId: string): Promise<TripExpense[]> 
   const membersById = new Map(members.map((member) => [member.id, member]));
   return expenses.map((expense) => ({
     ...expense,
-    payer_name: names.get(expense.paid_by) || 'TripMate',
+    payer_name: names.get(expense.paid_by) || 'Traveler',
     payer_upi_id: membersById.get(expense.paid_by)?.upi_id ?? null,
-    shares: (shares ?? []).filter((share) => share.expense_id === expense.id).map((share) => ({ ...share, name: names.get(share.user_id) || 'TripMate' })),
+    shares: (shares ?? []).filter((share) => share.expense_id === expense.id).map((share) => ({ ...share, name: names.get(share.user_id) || 'Traveler' })),
   })) as TripExpense[];
 }
 
@@ -636,7 +693,7 @@ export async function fetchTripMessages(tripId: string): Promise<Array<{ id: str
   return (messages ?? []).map((message) => ({
     id: message.id,
     senderId: message.sender_id,
-    from: message.sender_id === authData.user.id ? 'You' : profileById.get(message.sender_id)?.full_name || 'TripMate',
+    from: message.sender_id === authData.user.id ? 'You' : profileById.get(message.sender_id)?.full_name || 'Traveler',
     avatar: profileById.get(message.sender_id)?.avatar_url ?? null,
     text: message.body,
     time: new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(message.created_at)),
@@ -694,7 +751,7 @@ export async function fetchDirectMessages(peerId: string): Promise<Array<{ from:
     : { data: [] };
   const names = new Map((profiles ?? []).map((profile) => [profile.id, profile.full_name]));
   return (messages ?? []).map((message) => ({
-    from: message.sender_id === currentUser.id ? 'You' : names.get(message.sender_id) || 'TripMate',
+    from: message.sender_id === currentUser.id ? 'You' : names.get(message.sender_id) || 'Traveler',
     text: message.body,
     time: new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(message.created_at)),
     self: message.sender_id === currentUser.id,
@@ -763,7 +820,7 @@ export async function syncProfileFromAuth(fullName?: string, avatarUrl?: string)
     .upsert(
       {
         id: authData.user.id,
-        full_name: fullName || currentUser?.fullName || authData.user.email?.split('@')[0] || 'TripMate',
+        full_name: fullName || currentUser?.fullName || authData.user.email?.split('@')[0] || 'Traveler',
         email: authData.user.email || currentUser?.email || '',
         onboarding_complete: Boolean(authData.user.user_metadata?.onboarding_complete ?? currentUser?.onboardingComplete ?? false),
         avatar_url: currentUser?.avatar || avatarUrl || authData.user.user_metadata?.avatar_url || null,
@@ -963,6 +1020,19 @@ export async function requestToJoinTrip(tripId: string) {
     return { success: false, error: new Error('You must be signed in to join a trip.') };
   }
 
+  try {
+    const conflict = await fetchTripJoinConflict(tripId, authData.user.id);
+    if (conflict) {
+      return {
+        success: false,
+        error: new Error('You already have a trip scheduled during these dates. You cannot join overlapping trips.'),
+        conflict,
+      };
+    }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error : new Error('Could not check your trip dates.') };
+  }
+
   const { error } = await supabase
     .from('trip_members')
     .upsert(
@@ -976,6 +1046,15 @@ export async function requestToJoinTrip(tripId: string) {
     );
 
   if (error) {
+    if (error.code === '23514' && error.message.includes('overlapping trips')) {
+      try {
+        const conflict = await fetchTripJoinConflict(tripId, authData.user.id);
+        return { success: false, error, conflict };
+      } catch (conflictLookupError) {
+        console.error('Could not load the conflicting trip details after a server-side membership rejection.', conflictLookupError);
+        return { success: false, error };
+      }
+    }
     return { success: false, error };
   }
 
@@ -1023,7 +1102,7 @@ export async function fetchTripJoinRequests(): Promise<TripJoinRequest[]> {
       tripId: request.trip_id,
       tripTitle: ownedTripNames.get(request.trip_id) || 'Trip group',
       requesterId: request.user_id,
-      requesterName: requester?.full_name || 'TripMate',
+      requesterName: requester?.full_name || 'Traveler',
       requesterCity: requester?.city ?? null,
       requesterAvatar: requester?.avatar_url ?? null,
       requestedAt: request.created_at,
@@ -1035,12 +1114,20 @@ export async function respondToTripJoinRequest(tripId: string, requesterId: stri
   if (!supabase) return { error: new Error('Supabase is not configured.') };
   const { data: authData, error: authError } = await supabase.auth.getUser();
   if (authError || !authData.user) return { error: new Error('Sign in to manage trip requests.') };
-  const { error } = await supabase.from('trip_members')
-    .update({ status: accept ? 'APPROVED' : 'REJECTED' })
-    .eq('trip_id', tripId)
-    .eq('user_id', requesterId)
-    .eq('role', 'MEMBER')
-    .eq('status', 'PENDING');
+  const { error } = await supabase.rpc('respond_to_trip_join_request', {
+    p_trip_id: tripId,
+    p_requester_id: requesterId,
+    p_accept: accept,
+  });
+  if (error && accept && error.code === '23514' && error.message.includes('overlapping trips')) {
+    try {
+      const conflict = await fetchTripJoinConflict(tripId, requesterId);
+      return { error, conflict };
+    } catch (conflictLookupError) {
+      console.error('Could not load the conflicting trip details after a server-side membership rejection.', conflictLookupError);
+      return { error };
+    }
+  }
   return { error };
 }
 

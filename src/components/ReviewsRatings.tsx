@@ -317,7 +317,7 @@ export default function ReviewsRatings({ organizerId, agencyId }: Props) {
             </p>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-emerald-950">
-            Version 1 considers identity verification (20), approved organizer status (20), independently reviewed past experience (10), completed trips (up to 20), participant reviews (up to 15), and trip completion rate (up to 15). Reports are not deductions unless independently confirmed. This is a trust signal, not a guarantee or community rating.
+            Formula v2 considers provider-verified identity (20), approved organizer status (20), independently reviewed past experience (10), completed trips (up to 20), participant reviews (up to 15), trip completion rate (up to 15), and capped deductions for confirmed actioned policy reports. Unreviewed reports are not included. This is a trust signal, not a guarantee or community rating.
           </p>
         </div>
       )}

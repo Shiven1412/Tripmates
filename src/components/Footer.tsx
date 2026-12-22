@@ -71,7 +71,7 @@ export default function Footer() {
           <span>© 2026 FELLO. Built for every journey.</span>
           <div className="flex items-center gap-4">
             <span>Privacy-first</span>
-            <span>Verified travelers</span>
+            <span>Community-first</span>
             <span>App-ready</span>
           </div>
         </div>

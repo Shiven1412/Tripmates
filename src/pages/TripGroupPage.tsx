@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { getCurrentUser } from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import GoogleMap from '@/components/GoogleMap';
+import TripBudgetTab from '@/components/TripBudgetTab';
 import {
   addTripExpense,
   addTripFile,
@@ -14,6 +15,7 @@ import {
   fetchTripMembers,
   fetchTripMessages,
   fetchTripLiveLocations,
+  markTripCompleted,
   reportExpensePayment,
   confirmExpensePayment,
   deleteTripAsOwner,
@@ -30,7 +32,7 @@ import {
   type TripMember,
 } from '../lib/supabaseData';
 
-type Tab = 'chat' | 'expenses' | 'files' | 'location' | 'itinerary' | 'members';
+type Tab = 'chat' | 'expenses' | 'files' | 'location' | 'itinerary' | 'members' | 'budget';
 type ChatMessage = { from: string; text: string; time: string; self?: boolean };
 
 const tabs: Array<{ id: Tab; label: string; icon: string }> = [
@@ -40,6 +42,7 @@ const tabs: Array<{ id: Tab; label: string; icon: string }> = [
   { id: 'location', label: 'Location', icon: '📍' },
   { id: 'itinerary', label: 'Itinerary', icon: '🗓️' },
   { id: 'members', label: 'Members', icon: '👥' },
+  { id: 'budget', label: 'Budget', icon: '🧾' },
 ];
 
 const currency = (amount: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(amount);
@@ -216,6 +219,15 @@ export default function TripGroupPage() {
     navigate('/trips', { replace: true });
   };
 
+  const completeTrip = async () => {
+    if (!isOwner || !trip || !window.confirm(`Mark “${trip.title}” as successfully completed? This will update participant and organizer profile counts.`)) return;
+    setMemberActionBusy('complete-trip');
+    const result = await markTripCompleted(tripId);
+    setMemberActionBusy('');
+    if (result.error) { setError(result.error.message); return; }
+    await loadTrip();
+  };
+
   const toggleLocationSharing = async () => {
     if (sharingLocation) {
       setSharingLocation(false);
@@ -261,7 +273,7 @@ export default function TripGroupPage() {
       <button className="mb-4 text-sm font-semibold text-emerald-700" onClick={() => navigate('/trips')}>← All trips</button>
       <section className="mb-5 overflow-hidden rounded-3xl border border-slate-200 bg-white">
         {trip.cover_image && <img src={trip.cover_image} alt="Trip cover" className="h-52 w-full object-cover" />}
-        <div className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="tag mb-2">{trip.trip_type || 'Trip group'}</p><h1 className="text-2xl font-bold">{trip.title}</h1><p className="mt-1 text-sm text-slate-500">{trip.destination} · {trip.start_date || 'Flexible dates'}{trip.end_date ? ` – ${trip.end_date}` : ''}</p></div><div className="flex flex-wrap items-center gap-2"><div className="rounded-xl bg-slate-50 px-3 py-2 text-sm">👥 {members.length} members</div>{!isOwner && <button type="button" onClick={() => navigate(`/report?trip=${encodeURIComponent(trip.id)}`)} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Report trip</button>}{isOwner && <button type="button" disabled={memberActionBusy === 'delete-trip'} onClick={() => void deleteTrip()} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">{memberActionBusy === 'delete-trip' ? 'Deleting…' : 'Delete trip'}</button>}</div></div>{trip.description && <p className="mt-4 text-sm leading-relaxed text-slate-600">{trip.description}</p>}</div>
+        <div className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="tag mb-2">{trip.trip_type || 'Trip group'} · {trip.status === 'COMPLETED' ? 'Completed' : trip.status}</p><h1 className="text-2xl font-bold">{trip.title}</h1><p className="mt-1 text-sm text-slate-500">{trip.destination} · {trip.start_date || 'Flexible dates'}{trip.end_date ? ` – ${trip.end_date}` : ''}</p></div><div className="flex flex-wrap items-center gap-2"><div className="rounded-xl bg-slate-50 px-3 py-2 text-sm">👥 {members.length} members</div>{!isOwner && <button type="button" onClick={() => navigate(`/report?trip=${encodeURIComponent(trip.id)}`)} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Report trip</button>}{isOwner && trip.status === 'COMPLETED' && <span className="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Trip completed</span>}{isOwner && trip.status !== 'COMPLETED' && trip.end_date && trip.end_date < new Date().toISOString().slice(0, 10) && <button type="button" disabled={Boolean(memberActionBusy)} onClick={() => void completeTrip()} className="rounded-xl bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">{memberActionBusy === 'complete-trip' ? 'Saving…' : 'Mark completed'}</button>}{isOwner && <button type="button" disabled={Boolean(memberActionBusy) || trip.status === 'COMPLETED'} onClick={() => void deleteTrip()} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">{memberActionBusy === 'delete-trip' ? 'Deleting…' : 'Delete trip'}</button>}</div></div>{trip.description && <p className="mt-4 text-sm leading-relaxed text-slate-600">{trip.description}</p>}</div>
       </section>
 
       <div className="mb-5 flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-2">{tabs.map((tab) => <button key={tab.id} onClick={() => { setActiveTab(tab.id); setError(''); }} className={`flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold ${activeTab === tab.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}><span>{tab.icon}</span>{tab.label}</button>)}</div>
@@ -269,6 +281,7 @@ export default function TripGroupPage() {
 
       {activeTab === 'location' && <section className="mb-5 rounded-3xl border border-slate-200 bg-white p-4 md:p-6"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">Live trip map</h2><p className="text-xs text-slate-500">Location is private to approved group members. Sharing is off until you enable it.</p></div><button onClick={() => void toggleLocationSharing()} className={`rounded-xl px-4 py-2 text-sm font-semibold ${sharingLocation ? 'bg-rose-600 text-white' : 'bg-emerald-700 text-white'}`}>{sharingLocation ? 'Stop sharing my location' : 'Share my live location'}</button></div>{locationBusy && <p className="mb-3 text-xs text-slate-500">Waiting for location permission / GPS…</p>}<GoogleMap markers={[{ id: `trip-${trip.id}`, label: `${trip.title} · ${trip.destination}`, place: trip.destination, color: '#d97706' }, ...liveLocations.map((location) => ({ id: location.user_id, label: `${location.full_name}${location.user_id === currentUser?.id ? ' (You)' : ''}`, latitude: location.latitude, longitude: location.longitude, color: location.user_id === currentUser?.id ? '#059669' : '#2563eb' }))]} className="h-[360px]" />{!liveLocations.length && <p className="mt-3 text-xs text-slate-500">No group members are currently sharing. Location stops updating when sharing is turned off or becomes stale.</p>}</section>}
       <section className="min-h-[440px] rounded-3xl border border-slate-200 bg-white p-4 md:p-6">
+        {activeTab === 'budget' && <TripBudgetTab tripId={trip.id} members={members} currentUserId={currentUser?.id ?? ''} isOwner={isOwner} />}
         {activeTab === 'chat' && <div className="flex min-h-[400px] flex-col">
           <div className="flex-1 space-y-3 overflow-y-auto pb-4">{messages.length ? messages.map((message, index) => <div key={`${message.from}-${index}`} className={`flex ${message.self ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[82%] rounded-2xl px-4 py-3 ${message.self ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-900'}`}><div className="mb-1 text-xs font-semibold opacity-70">{message.from}</div><p className="whitespace-pre-wrap text-sm">{message.text}</p><time className="mt-1 block text-right text-[10px] opacity-60">{message.time}</time></div></div>) : <div className="flex h-full min-h-64 items-center justify-center text-sm text-slate-500">No messages yet. Start planning with your group.</div>}</div>
           <div className="flex gap-2 border-t border-slate-100 pt-4"><input value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void sendMessage(); }} placeholder="Message the group…" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-3 text-sm" /><button disabled={!messageDraft.trim() || sendingMessage} className="btn-primary px-5 py-3 text-sm disabled:opacity-50" onClick={() => void sendMessage()}>{sendingMessage ? 'Sending…' : 'Send'}</button></div>

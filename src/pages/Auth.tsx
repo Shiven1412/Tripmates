@@ -58,7 +58,7 @@ export default function Auth() {
     if (!email.trim() || !password.trim()) return;
 
     const result = mode === 'signup'
-      ? await signUpWithEmail({ fullName: fullName || 'TripMate', email, password, accountType })
+      ? await signUpWithEmail({ fullName: fullName || 'Traveler', email, password, accountType })
       : await signInWithEmail({ email, password });
 
     if (result.error) {

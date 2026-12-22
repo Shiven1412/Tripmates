@@ -61,7 +61,7 @@ function AuthLayout() {
   );
 }
 
-function withProtected(Component: React.ComponentType, allowedRoles?: Array<'USER' | 'TRAVEL_AGENT' | 'ADMIN'>) {
+function withProtected(Component: React.ComponentType, allowedRoles?: Array<'USER' | 'TRIP_ORGANIZER' | 'TRAVEL_AGENT' | 'ADMIN'>) {
   return () => (
     <ProtectedRoute allowedRoles={allowedRoles}>
       <Component />

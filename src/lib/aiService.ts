@@ -435,7 +435,7 @@ const APP_HELP = [
   {
     title: 'Admin dashboard',
     phrases: ['admin dashboard', 'access admin', 'open admin', 'admin page', 'admin panel'],
-    content: 'The Admin Dashboard route is /admin. If your authenticated Supabase profile has role ADMIN, open Travel Services → Admin Dashboard or enter /admin in the address bar after signing in. If access is denied, ask the FELLO project administrator to assign ADMIN to your own public.profiles.role row; do not change roles using a public client or another user account. The dashboard includes the private identity verification review queue.',
+    content: 'The Admin Dashboard route is /admin. If your authenticated Supabase profile has role ADMIN, open Travel Services → Admin Dashboard or enter /admin in the address bar after signing in. If access is denied, ask the FELLO project administrator to grant access through the authorized admin workflow; do not change roles using a public client or another user account. Identity document review is disabled until an authorized provider integration is configured.',
   },
   {
     title: 'Discover and join trips',
@@ -455,7 +455,7 @@ const APP_HELP = [
   {
     title: 'Identity verification',
     phrases: ['get verified', 'verify my identity', 'upload aadhaar', 'verification status'],
-    content: 'Open Get Verified from Travel Services or the Dashboard. Enter your legal name, last four Aadhaar digits, upload a PDF or image of a masked Aadhaar document and a current selfie, and consent to private storage and manual review. The request status appears there. Identity is not verified automatically; an authorized administrator reviews it.',
+    content: 'Open Identity verification from Travel Services or the Dashboard to see current availability and any legacy manual-review status. FELLO is not collecting Aadhaar or PAN numbers, identity documents, or selfies. Identity verification remains pending until an authorized provider is configured; legacy manual reviews do not count as provider verification.',
   },
   {
     title: 'Trip group management',

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import AppLogo from './AppLogo';
 import { logout, useCurrentUser } from '../lib/auth';
+import { isTripOrganizerRole } from '../lib/authPolicy';
 import { supabase } from '../lib/supabase';
 
 type NavProps = {
@@ -55,9 +56,9 @@ export default function Nav({ sidebarOpen, setSidebarOpen }: NavProps) {
   const adminAppUrl = resolveAdminAppUrl(import.meta.env.VITE_ADMIN_APP_URL);
   const availableServiceItems = [
     ...serviceNavItems,
-    ...(user?.role === 'USER' ? [{ label: 'Apply to organize', to: '/organizer-application', icon: '🧭' }] : []),
+    ...(user?.role === 'USER' && user.accountType === 'USER' ? [{ label: 'Apply to organize', to: '/organizer-application', icon: '🧭' }] : []),
     ...(user && user.role !== 'ADMIN' ? [{ label: 'Register a travel agency', to: '/agency-application', icon: '🏢' }] : []),
-    ...(user?.role === 'TRAVEL_AGENT' ? [{ label: 'Creator plans', to: '/creator-subscription', icon: '💳' }] : []),
+    ...(isTripOrganizerRole(user?.role) ? [{ label: 'Creator plans', to: '/creator-subscription', icon: '💳' }] : []),
   ];
 
   useEffect(() => {

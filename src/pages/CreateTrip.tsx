@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useCurrentUser } from '../lib/auth';
+import { isTripOrganizerRole } from '../lib/authPolicy';
 import {
   createTrip,
   fetchAgencyTripAllowance,
@@ -113,7 +114,7 @@ export default function CreateTrip() {
   const [allowanceError, setAllowanceError] = useState('');
   const [allowanceLoading, setAllowanceLoading] = useState(false);
   const approvedAgencies = agencyPublishers.filter((agency) => agency.status === 'APPROVED');
-  const canManageTrips = currentUser?.role === 'TRAVEL_AGENT' || approvedAgencies.length > 0;
+  const canManageTrips = isTripOrganizerRole(currentUser?.role) || approvedAgencies.length > 0;
   const coverInputRef = useRef<HTMLInputElement | null>(null);
   const coverObjectUrlRef = useRef<string | null>(null);
   const [showComposer, setShowComposer] = useState(false);
@@ -150,7 +151,7 @@ export default function CreateTrip() {
       const approved = agencies.filter((agency) => agency.status === 'APPROVED');
       setSelectedPublisherAgencyId((selected) => {
         if (selected && approved.some((agency) => agency.id === selected)) return selected;
-        return currentUser.role === 'TRAVEL_AGENT' ? '' : approved[0]?.id ?? '';
+        return isTripOrganizerRole(currentUser.role) ? '' : approved[0]?.id ?? '';
       });
     }).catch((error: unknown) => {
       if (!active) return;
@@ -161,7 +162,7 @@ export default function CreateTrip() {
 
   useEffect(() => {
     let active = true;
-    if (!currentUser || (!selectedPublisherAgencyId && currentUser.role !== 'TRAVEL_AGENT')) {
+    if (!currentUser || (!selectedPublisherAgencyId && !isTripOrganizerRole(currentUser.role))) {
       setAllowance(null);
       setAllowanceError('');
       setAllowanceLoading(false);
@@ -224,7 +225,7 @@ export default function CreateTrip() {
     if (coverObjectUrlRef.current) URL.revokeObjectURL(coverObjectUrlRef.current);
     coverObjectUrlRef.current = null;
     setDraft(defaultDraft);
-    if (currentUser?.role !== 'TRAVEL_AGENT') setSelectedPublisherAgencyId(approvedAgencies[0]?.id ?? '');
+    if (!isTripOrganizerRole(currentUser?.role)) setSelectedPublisherAgencyId(approvedAgencies[0]?.id ?? '');
     setCoverPreview('');
     setEditingTripId(null);
     setStep(0);
@@ -799,7 +800,7 @@ export default function CreateTrip() {
                   <label className="block text-sm font-semibold text-slate-800">
                     Publish as
                     <select value={selectedPublisherAgencyId} onChange={(event) => setSelectedPublisherAgencyId(event.target.value)} disabled={publishing} className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal">
-                      {currentUser?.role === 'TRAVEL_AGENT' && <option value="">Individual organiser</option>}
+                      {isTripOrganizerRole(currentUser?.role) && <option value="">Individual organizer</option>}
                       {approvedAgencies.map((agency) => <option key={agency.id} value={agency.id}>{agency.display_name} (agency)</option>)}
                     </select>
                   </label>
@@ -827,7 +828,7 @@ export default function CreateTrip() {
                         {travelersLoading ? <div className="rounded-2xl bg-slate-50 p-8 text-center text-sm text-slate-500">Loading traveler profiles…</div> : travelers.length ? travelers.map((traveler) => (
                           <article key={traveler.id} className="flex gap-4 rounded-2xl border border-slate-200 p-4">
                             {traveler.avatar_url ? <img src={traveler.avatar_url} alt="" className="h-12 w-12 rounded-full object-cover" /> : <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-100 font-bold text-emerald-800">{traveler.full_name?.charAt(0)?.toUpperCase() || 'T'}</div>}
-                            <div className="min-w-0 flex-1"><div className="font-semibold text-slate-900">{traveler.full_name || 'TripMate'}{traveler.age ? ` · ${traveler.age}` : ''}</div><div className="mt-0.5 text-xs text-slate-500">{traveler.city || 'Location not shared'}{traveler.travel_personality ? ` · ${traveler.travel_personality}` : ''}</div><p className="mt-2 line-clamp-2 text-sm text-slate-600">{traveler.bio || 'Traveler profile'}</p>{traveler.interests?.length ? <div className="mt-2 flex flex-wrap gap-1.5">{traveler.interests.slice(0, 4).map((interest) => <span key={interest} className="rounded-full bg-slate-100 px-2 py-1 text-[11px] text-slate-600">{interest}</span>)}</div> : null}</div>
+                            <div className="min-w-0 flex-1"><div className="font-semibold text-slate-900">{traveler.full_name || 'Traveler'}{traveler.age ? ` · ${traveler.age}` : ''}</div><div className="mt-0.5 text-xs text-slate-500">{traveler.city || 'Location not shared'}{traveler.travel_personality ? ` · ${traveler.travel_personality}` : ''}</div><p className="mt-2 line-clamp-2 text-sm text-slate-600">{traveler.bio || 'Traveler profile'}</p>{traveler.interests?.length ? <div className="mt-2 flex flex-wrap gap-1.5">{traveler.interests.slice(0, 4).map((interest) => <span key={interest} className="rounded-full bg-slate-100 px-2 py-1 text-[11px] text-slate-600">{interest}</span>)}</div> : null}</div>
                           </article>
                         )) : <div className="rounded-2xl bg-slate-50 p-8 text-center"><div className="mb-2 text-3xl">🧭</div><div className="font-semibold text-slate-800">No public profiles available yet</div><p className="mt-1 text-sm text-slate-500">You can continue your trip plan and check again later.</p></div>}
                       </div>

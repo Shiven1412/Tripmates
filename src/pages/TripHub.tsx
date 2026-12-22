@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useCurrentUser } from '../lib/auth';
-import { fetchPublishedTrips, fetchTripMembershipStatuses, requestToJoinTrip, type PublicTrip } from '../lib/supabaseData';
+import { fetchPublishedTrips, fetchTripMembershipStatuses, requestToJoinTrip, type PublicTrip, type TripDateConflict } from '../lib/supabaseData';
 import { calculateCompatibility } from '../lib/travelLogic';
 
 const tripDate = (trip: PublicTrip) => {
@@ -19,6 +20,7 @@ export default function TripHub() {
   const [membership, setMembership] = useState<Record<string, 'APPROVED' | 'PENDING'>>({});
   const [loading, setLoading] = useState(true);
   const [requesting, setRequesting] = useState('');
+  const [joinError, setJoinError] = useState<{ message: string; conflict?: TripDateConflict } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -59,16 +61,21 @@ export default function TripHub() {
   };
 
   const requestJoin = async (trip: PublicTrip) => {
+    setJoinError(null);
     setRequesting(trip.id);
     const result = await requestToJoinTrip(trip.id);
     setRequesting('');
-    if (!result.success) { window.alert(result.error?.message || 'Could not send your request.'); return; }
+    if (!result.success) {
+      setJoinError({ message: result.error?.message || 'Could not send your request.', conflict: result.conflict ?? undefined });
+      return;
+    }
     setMembership((previous) => ({ ...previous, [trip.id]: 'PENDING' }));
   };
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] pb-24 pt-16 md:pb-8"><div className="mx-auto max-w-7xl px-4 py-8 md:px-6">
       <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="tag mb-2">Trip groups</p><h1 className="text-3xl font-bold">Published trips</h1><p className="mt-2 text-sm text-slate-600">Open a joined group card to reach its chat, expenses, files, location, itinerary, and members.</p></div><div className="flex flex-wrap gap-2"><button className="btn-outline px-4 py-3 text-sm" onClick={() => navigate('/trip-requests')}>📨 Join requests</button><button className="btn-primary px-5 py-3 text-sm" onClick={() => navigate('/create-trip')}>+ Create a trip</button></div></div>
+      {joinError && <p role="alert" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">{joinError.message}{joinError.conflict && <> <span>{joinError.conflict.conflict_title} · {joinError.conflict.conflict_start_date} – {joinError.conflict.conflict_end_date}. </span><Link className="font-semibold underline" to={`/trips/${joinError.conflict.conflict_trip_id}`}>View existing trip</Link></>}</p>}
       {loading ? <div className="rounded-2xl border bg-white p-10 text-center text-sm text-slate-500">Loading published trips…</div> : !trips.length ? <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center"><div className="mb-3 text-4xl">🧭</div><h2 className="text-xl font-bold">No public trips have been published yet</h2><p className="mt-2 text-sm text-slate-500">Trips appear when their status is OPEN and visibility is PUBLIC.</p><button className="btn-outline mt-5 px-5 py-3 text-sm" onClick={() => window.location.reload()}>Refresh trips</button></div> : <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{trips.map((trip) => {
         const status = membership[trip.id];
         const budget = totalBudget(trip);

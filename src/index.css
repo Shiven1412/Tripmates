@@ -9,7 +9,13 @@
   --color-brand-charcoal: #2E2E2E;
   --color-brand-bg: #FAFAFA;
   --color-brand-card: #FFFFFF;
-  --color-brand-green: #10B981;
+  --color-brand-green: #08A990;
+  --color-emerald-50: #E8F8F5;
+  --color-emerald-100: #C9EEE7;
+  --color-emerald-500: #08A990;
+  --color-emerald-600: #078F7C;
+  --color-emerald-700: #067B6C;
+  --color-emerald-800: #056456;
   --color-brand-blue: #3B82F6;
   --color-brand-success: #22C55E;
   --color-brand-warning: #F59E0B;
@@ -48,11 +54,19 @@ html.dark .glass {
 
 html.dark .mobile-menu-surface,
 html.dark .nav-menu-surface,
-html.dark .rounded-3xl,
-html.dark .rounded-2xl,
 html.dark .bg-white {
   background-color: #0f172a !important;
   color: #e2e8f0 !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-gray-50 {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-gray-100 {
+  background-color: #1e293b !important;
 }
 
 html.dark .text-slate-600,
@@ -61,6 +75,12 @@ html.dark .text-slate-700,
 html.dark .text-slate-800,
 html.dark .text-slate-900 {
   color: #cbd5e1 !important;
+}
+
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-300 {
+  border-color: #334155 !important;
 }
 
 button, input, textarea, select { font: inherit; }
@@ -129,7 +149,7 @@ button, input, textarea, select { font: inherit; }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: #10B981;
+  background: #08A990;
   color: white;
   padding: 12px 28px;
   border-radius: 50px;
@@ -140,7 +160,7 @@ button, input, textarea, select { font: inherit; }
   border: none;
   cursor: pointer;
 }
-.btn-green:hover { background: #059669; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(16,185,129,0.3); }
+.btn-green:hover { background: #078F7C; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(8,169,144,0.3); }
 
 .btn-outline {
   display: inline-flex;

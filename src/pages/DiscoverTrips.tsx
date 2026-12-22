@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useCurrentUser } from '../lib/auth';
-import { fetchPublishedTrips, fetchTripMembershipStatuses, requestToJoinTrip, type PublicTrip } from '../lib/supabaseData';
+import { fetchPublishedTrips, fetchTripMembershipStatuses, requestToJoinTrip, type PublicTrip, type TripDateConflict } from '../lib/supabaseData';
 import { getTripCoverImage } from '../lib/tripImages';
 import { calculateCompatibility } from '../lib/travelLogic';
 
@@ -34,6 +35,7 @@ export default function DiscoverTrips() {
   const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(true);
   const [requestingId, setRequestingId] = useState('');
+  const [joinError, setJoinError] = useState<{ message: string; conflict?: TripDateConflict } | null>(null);
 
   const loadTrips = async () => {
     setLoading(true);
@@ -101,10 +103,14 @@ export default function DiscoverTrips() {
   };
 
   const requestJoin = async (trip: PublicTrip) => {
+    setJoinError(null);
     setRequestingId(trip.id);
     const result = await requestToJoinTrip(trip.id);
     setRequestingId('');
-    if (!result.success) { window.alert(result.error?.message || 'Could not request to join this trip.'); return; }
+    if (!result.success) {
+      setJoinError({ message: result.error?.message || 'Could not request to join this trip.', conflict: result.conflict ?? undefined });
+      return;
+    }
     setMemberships((previous) => ({ ...previous, [trip.id]: 'PENDING' }));
   };
 
@@ -143,6 +149,7 @@ export default function DiscoverTrips() {
           </div>
         </div>
         <div className="mb-6 flex flex-wrap gap-2">{STYLES.map((style) => <button key={style} onClick={() => setActiveStyle(style)} className={`rounded-full border px-4 py-2 text-sm font-medium ${activeStyle === style ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>{style}</button>)}</div>
+        {joinError && <p role="alert" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">{joinError.message}{joinError.conflict && <> <span>{joinError.conflict.conflict_title} · {joinError.conflict.conflict_start_date} – {joinError.conflict.conflict_end_date}. </span><Link className="font-semibold underline" to={`/trips/${joinError.conflict.conflict_trip_id}`}>View existing trip</Link></>}</p>}
 
         {loading ? <div className="rounded-2xl border bg-white p-10 text-center text-sm text-slate-500">Loading published trips…</div> : !filteredTrips.length ? (
           <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center"><div className="mb-3 text-4xl">🧭</div><h2 className="text-xl font-bold">No published trips match those filters</h2><p className="mt-2 text-sm text-slate-500">Clear a filter, or be the first to publish a trip group.</p><button className="btn-outline mt-5 px-4 py-2 text-sm" onClick={clearFilters}>Clear filters</button></div>

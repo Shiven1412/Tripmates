@@ -53,12 +53,12 @@ export default function Community() {
       const postLikes = (likesResult.data ?? []).filter((like) => like.post_id === post.id);
       return {
         ...post,
-        author_name: names.get(post.author_id) || 'TripMate',
+        author_name: names.get(post.author_id) || 'Traveler',
         avatar_url: avatars.get(post.author_id) || null,
         likes: postLikes.length,
         liked: Boolean(currentId && postLikes.some((like) => like.user_id === currentId)),
         comments: (commentsResult.data ?? []).filter((comment) => comment.post_id === post.id).map((comment) => ({
-          id: comment.id, author_name: names.get(comment.author_id) || 'TripMate', body: comment.body, created_at: comment.created_at,
+          id: comment.id, author_name: names.get(comment.author_id) || 'Traveler', body: comment.body, created_at: comment.created_at,
         })),
       } as CommunityPost;
     });

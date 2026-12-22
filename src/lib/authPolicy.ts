@@ -1,7 +1,11 @@
-export type AppRole = 'USER' | 'TRAVEL_AGENT' | 'ADMIN';
+export type AppRole = 'USER' | 'TRIP_ORGANIZER' | 'TRAVEL_AGENT' | 'ADMIN';
 
 export function normalizeRole(value: unknown): AppRole {
-  return value === 'ADMIN' || value === 'TRAVEL_AGENT' ? value : 'USER';
+  return value === 'ADMIN' || value === 'TRIP_ORGANIZER' || value === 'TRAVEL_AGENT' ? value : 'USER';
+}
+
+export function isTripOrganizerRole(value: unknown): boolean {
+  return value === 'TRIP_ORGANIZER' || value === 'TRAVEL_AGENT';
 }
 
 export function profileIdentityVerified(profile: Record<string, unknown> | null | undefined) {

@@ -54,7 +54,7 @@ export default function TripMatesDirectory() {
       if (authError || !authData.user) throw authError ?? new Error('Your session expired. Sign in again.');
       const [profilesResult, blockedResult] = await Promise.all([
         supabase.from('public_profiles')
-          .select('id, full_name, age, city, bio, travel_personality, interests, avatar_url, lifestyle, identity_verified, role, account_type, travel_prompts')
+          .select('id, full_name, age, city, bio, travel_personality, interests, avatar_url, lifestyle, identity_verified, role, account_type, account_classification, travel_prompts, completed_participant_trips, completed_organized_trips, community_rating, organizer_verified')
           .neq('id', authData.user.id)
           .order('full_name'),
         supabase.from('my_blocked_users').select('id'),
@@ -63,6 +63,12 @@ export default function TripMatesDirectory() {
       if (blockedResult.error) throw blockedResult.error;
       const blocked = new Set((blockedResult.data ?? []).map((row) => row.id as string));
       const people = ((profilesResult.data ?? []).filter((profile) => profile.account_type !== 'AGENCY') as PublicTraveler[])
+        .map((profile) => ({
+          ...profile,
+          role: profile.account_classification === 'trip_organizer'
+            ? 'TRIP_ORGANIZER' as const
+            : profile.role,
+        }))
         .filter((person) => !blocked.has(person.id));
       const states = await fetchFriendshipStates(people.map((person) => person.id));
       if (!active) return;
@@ -99,7 +105,7 @@ export default function TripMatesDirectory() {
       if (travelStyle && person.travel_personality !== travelStyle) return false;
       if (interest && !interests.includes(interest)) return false;
       if (identityVerifiedOnly && !person.identity_verified) return false;
-      if (organizerOnly && person.role !== 'TRAVEL_AGENT') return false;
+      if (organizerOnly && person.role !== 'TRIP_ORGANIZER' && person.role !== 'TRAVEL_AGENT') return false;
       if (minimumAge && (person.age === null || person.age < min)) return false;
       if (maximumAge && (person.age === null || person.age > max)) return false;
       const promptText = Object.values(person.travel_prompts ?? {}).join(' ');
@@ -218,16 +224,17 @@ export default function TripMatesDirectory() {
                             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/10" />
                             <div className="absolute left-4 top-4 flex flex-wrap gap-2">
                               {person.identity_verified && <span className="rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-[#07352F]">✓ Identity verified</span>}
-                              {person.role === 'TRAVEL_AGENT' && <span className="rounded-full bg-[#08A990] px-2.5 py-1 text-[10px] font-bold text-white">Verified organizer</span>}
+                              {person.organizer_verified && <span className="rounded-full bg-[#08A990] px-2.5 py-1 text-[10px] font-bold text-white">Verified organizer</span>}
                             </div>
                             <div className="absolute bottom-4 left-4 right-4 text-white">
-                              <h2 className="text-2xl font-black">{person.full_name || 'TripMate'}{person.age ? `, ${person.age}` : ''}</h2>
+                              <h2 className="text-2xl font-black">{person.full_name || 'Traveler'}{person.age ? `, ${person.age}` : ''}</h2>
                               <p className="mt-1 text-sm text-white/90">{person.city || 'City not set'}{person.travel_personality ? ` · ${person.travel_personality}` : ''}</p>
                             </div>
                           </div>
                           <div className="space-y-4 p-5">
                             {firstPrompt && <blockquote className="rounded-2xl bg-emerald-50 p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-emerald-900">{promptLabels[firstPrompt[0]] ?? 'A little about me'}</p><p className="mt-2 line-clamp-2 text-sm font-medium leading-relaxed text-slate-800">{firstPrompt[1]}</p></blockquote>}
                             {person.bio && <p className="line-clamp-3 text-sm leading-relaxed text-slate-600">{person.bio}</p>}
+                            <p className="text-xs font-medium text-slate-600">{person.completed_participant_trips} trips completed{person.organizer_verified ? ` · ${person.completed_organized_trips} successfully organized` : ''}</p>
                             <div className="flex flex-wrap gap-2">
                               {(person.interests ?? []).slice(0, 5).map((tag) => <span key={tag} className="rounded-full border border-slate-200 px-2.5 py-1 text-xs text-slate-600">{tag}</span>)}
                             </div>
@@ -254,7 +261,7 @@ export default function TripMatesDirectory() {
               <div className="absolute bottom-5 left-5 right-5 text-white">
                 <div className="mb-2 flex flex-wrap gap-2">
                   {selected.identity_verified && <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-[#07352F]">✓ Identity verified</span>}
-                  {selected.role === 'TRAVEL_AGENT' && <span className="rounded-full bg-[#08A990] px-2.5 py-1 text-[10px] font-bold text-white">Verified organizer</span>}
+                  {selected.organizer_verified && <span className="rounded-full bg-[#08A990] px-2.5 py-1 text-[10px] font-bold text-white">Verified organizer</span>}
                 </div>
                 <h2 id="traveler-profile-name" className="text-3xl font-black">{selected.full_name}{selected.age ? `, ${selected.age}` : ''}</h2>
                 <p className="mt-1 text-sm text-white/90">{selected.city || 'City not set'}{selected.travel_personality ? ` · ${selected.travel_personality}` : ''}</p>
@@ -263,11 +270,16 @@ export default function TripMatesDirectory() {
             <div className="p-5 sm:p-7">
               <div role="tablist" aria-label="Traveler profile sections" className="mb-5 flex gap-2 border-b border-slate-200">
                 <button type="button" role="tab" aria-selected={activeTab === 'about'} onClick={() => setActiveTab('about')} className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'about' ? 'border-[#08A990] text-[#07352F]' : 'border-transparent text-slate-500'}`}>About</button>
-                {selected.role === 'TRAVEL_AGENT' && <button type="button" role="tab" aria-selected={activeTab === 'reviews'} onClick={() => setActiveTab('reviews')} className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'reviews' ? 'border-[#08A990] text-[#07352F]' : 'border-transparent text-slate-500'}`}>Reviews &amp; Ratings</button>}
+                {(selected.role === 'TRIP_ORGANIZER' || selected.role === 'TRAVEL_AGENT') && <button type="button" role="tab" aria-selected={activeTab === 'reviews'} onClick={() => setActiveTab('reviews')} className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'reviews' ? 'border-[#08A990] text-[#07352F]' : 'border-transparent text-slate-500'}`}>Reviews &amp; Ratings</button>}
               </div>
-              {activeTab === 'reviews' && selected.role === 'TRAVEL_AGENT' ? <ReviewsRatings organizerId={selected.id} /> : (
+              {activeTab === 'reviews' && (selected.role === 'TRIP_ORGANIZER' || selected.role === 'TRAVEL_AGENT') ? <ReviewsRatings organizerId={selected.id} /> : (
                 <div className="space-y-5">
                   {selected.bio && <section><h3 className="mb-2 font-bold text-slate-900">About me</h3><p className="text-sm leading-relaxed text-slate-700">{selected.bio}</p></section>}
+                  <section className="grid gap-3 sm:grid-cols-2">
+                    <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Trips completed as participant</p><p className="mt-1 text-lg font-bold text-slate-900">{selected.completed_participant_trips}</p></div>
+                    {selected.organizer_verified && <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Trips successfully organized</p><p className="mt-1 text-lg font-bold text-slate-900">{selected.completed_organized_trips}</p></div>}
+                    {selected.community_rating !== null && <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Community rating</p><p className="mt-1 text-lg font-bold text-slate-900">{selected.community_rating.toFixed(1)} / 5</p></div>}
+                  </section>
                   {prompt && <blockquote className="rounded-2xl bg-emerald-50 p-4"><p className="text-xs font-bold uppercase tracking-wide text-emerald-900">{promptLabels[prompt[0]] ?? 'A little about me'}</p><p className="mt-2 text-sm leading-relaxed text-slate-800">{prompt[1]}</p></blockquote>}
                   <section>
                     <h3 className="mb-2 font-bold text-slate-900">Travel interests</h3>

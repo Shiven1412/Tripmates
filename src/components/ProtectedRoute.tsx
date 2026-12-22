@@ -6,10 +6,10 @@ import { supabase } from '../lib/supabase';
 
 export type ProtectedRouteProps = {
   children: ReactNode;
-  allowedRoles?: Array<'USER' | 'TRAVEL_AGENT' | 'ADMIN'>;
+  allowedRoles?: Array<'USER' | 'TRIP_ORGANIZER' | 'TRAVEL_AGENT' | 'ADMIN'>;
 };
 
-export default function ProtectedRoute({ children, allowedRoles = ['USER', 'TRAVEL_AGENT', 'ADMIN'] }: ProtectedRouteProps) {
+export default function ProtectedRoute({ children, allowedRoles = ['USER', 'TRIP_ORGANIZER', 'TRAVEL_AGENT', 'ADMIN'] }: ProtectedRouteProps) {
   const location = useLocation();
   const authInitialized = useAuthInitialized();
   const user = useCurrentUser() ?? getCurrentUser();

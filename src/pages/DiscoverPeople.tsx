@@ -16,7 +16,7 @@ type Person = {
   bio: string;
   age?: number;
   identityVerified: boolean;
-  role: 'USER' | 'TRAVEL_AGENT' | 'ADMIN';
+  role: 'USER' | 'TRIP_ORGANIZER' | 'TRAVEL_AGENT' | 'ADMIN';
   accountType: 'USER' | 'AGENCY';
 };
 
@@ -49,7 +49,7 @@ export default function DiscoverPeople() {
       }
       const { data, error } = await supabase
         .from('public_profiles')
-        .select('id, full_name, city, travel_personality, interests, budget, lifestyle, bio, avatar_url, age, identity_verified, role, account_type')
+        .select('id, full_name, city, travel_personality, interests, budget, lifestyle, bio, avatar_url, age, identity_verified, role, account_type, account_classification')
         .neq('id', currentUser.id);
       if (error) {
         console.error('Could not load traveler profiles', error);
@@ -74,15 +74,17 @@ export default function DiscoverPeople() {
       };
       const nextPeople = (data ?? []).map((profile) => {
         const interests = profile.interests ?? [];
-        const role: Person['role'] = profile.role === 'TRAVEL_AGENT'
-          ? 'TRAVEL_AGENT'
-          : profile.role === 'ADMIN'
-            ? 'ADMIN'
-            : 'USER';
+        const role: Person['role'] = profile.account_classification === 'trip_organizer'
+          ? 'TRIP_ORGANIZER'
+          : profile.role === 'TRAVEL_AGENT'
+            ? 'TRAVEL_AGENT'
+            : profile.role === 'ADMIN'
+              ? 'ADMIN'
+              : 'USER';
         const accountType: Person['accountType'] = profile.account_type === 'AGENCY' ? 'AGENCY' : 'USER';
         return {
           id: profile.id,
-          name: profile.full_name || 'TripMate',
+          name: profile.full_name || 'Traveler',
           city: profile.city || 'Location not set',
           personality: profile.travel_personality || 'Travel style not set',
           compatibility: calculateCompatibility(viewer, {
@@ -174,7 +176,7 @@ export default function DiscoverPeople() {
       if (styleFilter && candidate.personality !== styleFilter) return false;
       if (interestFilter && !candidate.interests.includes(interestFilter)) return false;
       if (verifiedOnly && !candidate.identityVerified) return false;
-      if (organizerOnly && candidate.role !== 'TRAVEL_AGENT') return false;
+      if (organizerOnly && candidate.role !== 'TRIP_ORGANIZER' && candidate.role !== 'TRAVEL_AGENT') return false;
       if (minAge && (!candidate.age || candidate.age < min)) return false;
       if (maxAge && (!candidate.age || candidate.age > max)) return false;
       if (query && !`${candidate.name} ${candidate.city} ${candidate.personality} ${candidate.bio} ${candidate.interests.join(' ')}`.toLowerCase().includes(query)) return false;
@@ -255,7 +257,7 @@ export default function DiscoverPeople() {
                     <h3 className="text-2xl font-bold">{person.name}</h3>
                     <div className="mt-1 flex gap-1">
                       {person.identityVerified && <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-[#07352F]">✓ Identity Verified</span>}
-                      {person.role === 'TRAVEL_AGENT' && <span className="rounded-full bg-[#08A990] px-2 py-0.5 text-[10px] font-bold text-white">Verified Organizer</span>}
+                      {(person.role === 'TRIP_ORGANIZER' || person.role === 'TRAVEL_AGENT') && <span className="rounded-full bg-[#08A990] px-2 py-0.5 text-[10px] font-bold text-white">Verified Organizer</span>}
                     </div>
                     <p className="text-sm text-white/80">{person.city} · {person.personality}</p>
                   </div>
@@ -287,7 +289,7 @@ export default function DiscoverPeople() {
                   <div className="mb-3 flex flex-wrap items-center gap-2">
                     <span className="tag text-xs">{candidate.personality}</span>
                     {candidate.identityVerified && <span className="rounded-full bg-sky-50 px-2 py-1 text-[10px] font-bold text-sky-800">✓ Identity Verified</span>}
-                    {candidate.role === 'TRAVEL_AGENT' && <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800">Verified Organizer</span>}
+                    {(candidate.role === 'TRIP_ORGANIZER' || candidate.role === 'TRAVEL_AGENT') && <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-800">Verified Organizer</span>}
                   </div>
                   <p className="mb-3 line-clamp-2 text-xs leading-relaxed text-gray-600">{candidate.bio}</p>
                   <div className="mb-4 flex flex-wrap gap-1.5">{candidate.interests.slice(0, 4).map((interest) => <span key={interest} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{interest}</span>)}</div>

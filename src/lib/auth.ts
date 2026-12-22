@@ -53,7 +53,7 @@ function normalizeProfile(
     ? profile.full_name.trim()
     : typeof metadata.full_name === 'string' && metadata.full_name.trim()
       ? metadata.full_name.trim()
-      : email.split('@')[0] || 'TripMate';
+      : email.split('@')[0] || 'Traveler';
 
   const lifestyle = profile?.lifestyle && typeof profile.lifestyle === 'object' && !Array.isArray(profile.lifestyle)
     ? profile.lifestyle as Record<string, string>

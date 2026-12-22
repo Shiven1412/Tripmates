@@ -258,7 +258,7 @@ export default function MessagesPage() {
                               </span>
                             )}
                           </div>
-                          <div className={`truncate text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{friend.city || friend.travel_personality || 'TripMate'}</div>
+                          <div className={`truncate text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{friend.city || friend.travel_personality || 'Traveler'}</div>
                         </div>
                       </button>
                     );
